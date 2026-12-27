@@ -1,8 +1,8 @@
 import { MEMBER_SEPARATOR, pathFile } from "../link-query.js";
 import { writeIfNew } from "./_blob.js";
-import { visitId, shardPrefix } from "./_visit-shards.js";
+import { shardPrefix } from "./_visit-shards.js";
 import { getStore } from "@edgeone/pages-blob";
-import { isLinkPath } from "./_link-model.js";
+import { isLinkPath, linkId } from "./_link-model.js";
 
 const STORE_NAME = "edgeshort-links";
 const READ_CONCURRENCY = 25;
@@ -106,10 +106,18 @@ async function legacyCounter(store, code) {
 
 // The source remains authoritative until the route switch commits. Neither a
 // rename nor a group upgrade is a visit. Do not fabricate a new timestamp.
-export async function copyLegacyCounter(store, from, to) {
+export async function stageLinkMove(store, from, record) {
+  const to = record.code;
+  if (!await writeIfNew(store, recordKey(to), record)) {
+    // Resume only our own interrupted move, using the latest source fields.
+    const target = await getRecord(store, to);
+    if (!target?.url || linkId(target) !== record.id) return false;
+    await saveRecord(store, record);
+  }
   const counter = await legacyCounter(store, from);
   if (counter.count || counter.at) await store.setJSON(visitsKey(to), counter);
   else if (await store.get(visitsKey(to), { type: "json", consistency: "strong" })) await store.delete(visitsKey(to));
+  return true;
 }
 
 function combineCounts(left, right) {
@@ -118,7 +126,7 @@ function combineCounts(left, right) {
 }
 
 async function loadShardTotals(store, records, concurrency = READ_CONCURRENCY) {
-  const ids = [...new Set(records.filter(row => row?.url).map(visitId))];
+  const ids = [...new Set(records.filter(row => row?.url).map(linkId))];
   const batches = await mapLimit(ids, concurrency, async id => {
     const keys = await listKeys(store, shardPrefix(id));
     return keys.map(key => ({ id, key }));
@@ -137,7 +145,7 @@ function mergeVisits(record, counter) {
 
 export async function withVisitCount(store, record) {
   const [legacy, shards] = await Promise.all([legacyCounter(store, record.code), loadShardTotals(store, [record])]);
-  return mergeVisits(record, combineCounts(legacy, shards.get(visitId(record))));
+  return mergeVisits(record, combineCounts(legacy, shards.get(linkId(record))));
 }
 
 export async function withVisitCounts(store, records) {
@@ -147,7 +155,7 @@ export async function withVisitCounts(store, records) {
     mapLimit(records, lane, record => legacyCounter(store, record.code).catch(() => null)),
   ]);
   return records.map((record, index) => {
-    const counter = combineCounts(bases[index], shards.get(visitId(record)));
+    const counter = combineCounts(bases[index], shards.get(linkId(record)));
     return mergeVisits(record, counter);
   });
 }

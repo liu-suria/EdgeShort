@@ -6,6 +6,7 @@ import { changeDomain } from "../edge-functions/_domains.js";
 import { createLink, updateLink, deleteLink, getLink } from "../edge-functions/_links.js";
 import { recordVisit } from "../edge-functions/_visit-shards.js";
 import { onRequestGet as redirect } from "../edge-functions/[code].js";
+import { resetRedirectState } from "../edge-functions/_redirect.js";
 import { setStoreFactory } from "../edge-functions/_storage.js";
 
 test("both aliases, brand member and default are blocked on writes and pending activation", async () => {
@@ -98,4 +99,42 @@ test("rename and group upgrade preserve the original visit time and ignore orpha
   assert.equal(link.lastVisitAt, original.at);
   await createGroup(store, { name: "finish", upgradeRoot: true }, "https://vyu.cc");
   assert.equal((await getLink(store, "finish/home")).link.lastVisitAt, original.at);
+});
+
+test("retrying a root upgrade publishes the latest confirmed target, even after warming home", async () => {
+  const store = new MemoryStore();
+  setStoreFactory(() => store);
+  const origin = "https://vyu.cc", code = "retry";
+  const upgrade = () => createGroup(store, { name: code, upgradeRoot: true }, origin);
+  const head = params => redirect({ params, request: new Request(origin + "/retry", { method: "HEAD" }) });
+  await createLink(store, { code, url: "https://example.org/first" }, { origin });
+  const put = store.setJSON.bind(store);
+  store.setJSON = async (key, value, options) => {
+    if (value.kind === "group") throw Error("interrupted before root commit");
+    return put(key, value, options);
+  };
+  await assert.rejects(upgrade(), /interrupted/);
+  store.setJSON = put;
+  const home = { group: code, code: "home" };
+  assert.equal((await head(home)).headers.get("location"), "https://example.org/first");
+  const url = "https://example.org/latest";
+  await updateLink(store, code, { url }, { origin });
+  await upgrade();
+  assert.equal((await head({ code })).headers.get("location"), url);
+  assert.equal((await head(home)).headers.get("location"), url);
+});
+
+test("a legacy default remains bound through its first edit but never follows a reused code", async () => {
+  const store = new MemoryStore();
+  setStoreFactory(() => store);
+  const origin = "https://vyu.cc", code = "legacy";
+  await store.setJSON("links/legacy.json", { code, kind: "group", defaultCode: "home", defaultId: null });
+  await store.setJSON("links/legacy~home.json", { code: "legacy/home", url: "https://example.org/old" });
+  const head = () => redirect({ params: { code }, request: new Request(origin + "/" + code, { method: "HEAD" }) });
+  assert.equal((await head()).status, 302);
+  await updateLink(store, "legacy/home", { url: "https://example.org/new" }, { origin });
+  assert.equal((await head()).headers.get("location"), "https://example.org/new");
+  await store.setJSON("links/legacy~home.json", { code: "legacy/home", id: "different", url: "https://example.org/other" });
+  resetRedirectState();
+  assert.equal((await head()).status, 404);
 });

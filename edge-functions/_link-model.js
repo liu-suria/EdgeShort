@@ -17,6 +17,9 @@ export function isGroupName(value) {
   return isCodeShape(value) && GROUP_PATTERN.test(value);
 }
 
+// Legacy records keep this identity when first edited, moved or upgraded.
+export const linkId = link => link.id || "legacy-root:" + link.code;
+
 export function linkPath(group, code) {
   return group ? group + "/" + code : code;
 }

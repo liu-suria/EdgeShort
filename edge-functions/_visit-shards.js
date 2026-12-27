@@ -1,13 +1,14 @@
+import { linkId } from "./_link-model.js";
+
 // Each warm writer owns one durable shard per link. Writers never overwrite each
 // other's totals. A new isolate or an evicted entry always allocates a fresh key.
 const writers = new WeakMap();
 const MAX_LOCAL_LINKS = 500;
 
-export const visitId = link => link.id || "legacy-root:" + link.code;
 export const shardPrefix = id => "visit-shards/" + encodeURIComponent(id) + "/";
 
 export function recordVisit(store, link) {
-  const id = visitId(link);
+  const id = linkId(link);
   let links = writers.get(store);
   if (!links) {
     links = new Map();

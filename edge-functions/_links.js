@@ -1,15 +1,14 @@
 import { listLinks } from "./_link-page.js";
 import { isBrandRoute, isPlatformRoute } from "./_destinations.js";
-import { visitId } from "./_visit-shards.js";
 import { publishedLink } from "./_publication.js";
 import { requireGroupAccess } from "./_accounts.js";
 import { HttpError, errorResponse, makeRecordId, readJson } from "./_lib.js";
 import {
-  isGroupName, linkPath, makeCode, MAX_CODE_LENGTH, MAX_EXPIRY_DAYS, normaliseCode, normaliseExpiry, normaliseTitle, normaliseUrl,
+  isGroupName, linkId, linkPath, makeCode, MAX_CODE_LENGTH, MAX_EXPIRY_DAYS, normaliseCode, normaliseExpiry, normaliseTitle, normaliseUrl,
   routeLinkPath, splitLinkPath,
 } from "./_link-model.js";
 import {
-  copyLegacyCounter, domainRegistry, getLinkStore, getRecord, recordKey, saveNewRecord, saveRecord, visitsKey, withVisitCount,
+  domainRegistry, getLinkStore, getRecord, recordKey, saveNewRecord, saveRecord, stageLinkMove, visitsKey, withVisitCount,
 } from "./_storage.js";
 import { invalidate } from "./_redirect.js";
 import { withRouteLocks } from "./_route-lock.js";
@@ -84,7 +83,7 @@ export async function updateLink(store, code, body, ctx = {}) {
   const expiresAt = body.expiresAt === undefined ? (existing.expiresAt || null) : normaliseExpiry(body.expiresAt);
   if (expiresAt === undefined) throw new HttpError(422, BAD_EXPIRY);
   const title = body.title === undefined ? (existing.title || "") : normaliseTitle(body.title);
-  const link = { ...existing, id: visitId(existing), code: nextCode, url, title, expiresAt, updatedAt: new Date().toISOString() };
+  const link = { ...existing, id: linkId(existing), code: nextCode, url, title, expiresAt, updatedAt: new Date().toISOString() };
   if (nextCode !== existing.code) await guardDefault(store, existing.code);
   if (nextCode === existing.code) {
     // Hold the mutation lock until the write settles, even if the independent
@@ -97,15 +96,7 @@ export async function updateLink(store, code, body, ctx = {}) {
     if (counts.status === "rejected") throw counts.reason;
     return { link: publishedLink(counts.value, domains, ctx.origin) };
   }
-  // Blob keys are based on the short code. Create the new key first so a
-  // failed rename never removes the existing short link, then carry the
-  // visit counter over to the new code.
-  // A previous attempt may have created the target and then failed. Resume it
-  // (same record id) instead of reporting a conflict, and apply this request's fields.
-  const target = await getRecord(store, nextCode);
-  if (target && visitId(target) === link.id) await saveRecord(store, link);
-  else if (!(await saveNewRecord(store, link))) throw new HttpError(409, "That short code is already in use");
-  await copyLegacyCounter(store, existing.code, nextCode);
+  if (!await stageLinkMove(store, existing.code, link)) throw new HttpError(409, "That short code is already in use");
   await store.delete(recordKey(existing.code));
   await Promise.all([store.delete(visitsKey(existing.code)).catch(() => {}), invalidate(existing.code, ctx.origin)]);
   const [hydrated] = await Promise.all([

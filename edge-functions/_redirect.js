@@ -1,4 +1,4 @@
-import { isGroupName } from "./_link-model.js";
+import { isGroupName, linkId, linkPath } from "./_link-model.js";
 import { getRecord } from "./_storage.js";
 
 // Hot-path state lives in module scope, so it is shared by every request that
@@ -72,8 +72,10 @@ export async function lookupRoot(store, code, origin, waitUntil) {
     const until = Date.now() + ROOT_KIND_TTL_MS;
     record = await getRecord(store, code);
     const group = record?.kind === "group";
-    const member = group && record.defaultCode ? await getRecord(store, code + "/" + record.defaultCode) : null;
-    const link = member && member.id === record.defaultId
+    const path = group && record.defaultCode && linkPath(code, record.defaultCode);
+    const member = path ? await getRecord(store, path) : null;
+    // Legacy defaults use the same path-based identity as the member's first edit.
+    const link = member && linkId(member) === linkId({ id: record.defaultId, code: path })
       ? { id: member.id, code: member.code, url: member.url, expiresAt: member.expiresAt } : null;
     entry = { until, group, link, expiresAt: group ? record.expiresAt : null };
     if (record && edge && generation === epoch) {

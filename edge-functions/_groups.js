@@ -1,9 +1,8 @@
-import { visitId } from "./_visit-shards.js";
 import { publishedGroup } from "./_publication.js";
 import { requireAdmin, requireGroupAccess } from "./_accounts.js";
-import { isCodeShape, isExpired, isGroupName, linkPath, MAX_EXPIRY_DAYS, normaliseExpiry } from "./_link-model.js";
+import { isCodeShape, isExpired, isGroupName, linkId, linkPath, MAX_EXPIRY_DAYS, normaliseExpiry } from "./_link-model.js";
 import { errorResponse, HttpError, makeRecordId, readJson } from "./_lib.js";
-import { copyLegacyCounter, domainRegistry, getLinkStore, getRecord, groupIndexKey, listGroups, saveRecord, saveNewRecord } from "./_storage.js";
+import { domainRegistry, getLinkStore, getRecord, groupIndexKey, listGroups, saveRecord, saveNewRecord, stageLinkMove } from "./_storage.js";
 import { invalidate } from "./_redirect.js";
 import { withRouteLocks } from "./_route-lock.js";
 
@@ -34,9 +33,9 @@ export async function createGroup(store, body, origin) {
   // cannot publish a phantom group or leave a committed group undiscoverable.
   await store.setJSON(groupIndexKey(name), { name });
   if (current) {
-    const member = { ...current, id: visitId(current), code: linkPath(name, "home") };
-    if (!await saveNewRecord(store, member)) throw new HttpError(409, "The home member already exists");
-    await copyLegacyCounter(store, name, member.code);
+    const member = { ...current, id: linkId(current), code: linkPath(name, "home") };
+    if (!await stageLinkMove(store, name, member)) throw new HttpError(409, "The home member already exists");
+    await invalidate(member.code, origin);
     Object.assign(group, { defaultCode: "home", defaultId: member.id, upgradedFrom: member.id });
     // Commit the switch last. Until then the original link still resolves.
     await saveRecord(store, group);
@@ -58,7 +57,7 @@ async function updateGroup(store, name, body, origin) {
     if (defaultCode && !member?.url) throw new HttpError(422, "Default must be a member of this group");
     if (isExpired(member)) throw new HttpError(422, "Default member has expired");
     group.defaultCode = defaultCode;
-    group.defaultId = member?.id ?? null;
+    group.defaultId = member ? linkId(member) : null;
   }
   await saveRecord(store, group);
   await invalidate(name, origin);

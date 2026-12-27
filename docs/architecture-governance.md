@@ -33,6 +33,7 @@
 8. 跳转与计数。根路径读取跨过编辑时，重新读取映射，避免回填旧缓存。分片两次写入均未获确认时，后续批次另用新分片，保留可能已持久化的快照。改名与升级分组复制源路径的旧计数及原时间，忽略目标路径残留值。
 9. 账号与请求。登录、会话和 Key 均要求成员身份与所读记录一致、授权组列表有效。REST 与 MCP 以字节校验请求体。配对只将应用定义的请求错误返回客户端，存储异常返回 503。错误日志保留操作与合法 HTTP 状态，去掉异常原文。
 10. 后台表单。账号授权选项合并账号已有授权，勾选不变时只提交账号状态。分组有效期只有在输入后才更新。弹窗关闭清除明文，迟到的签发响应不能填入新弹窗。搜索等待输入法组词结束。清除废弃的短码样式。
+11. 中断恢复。改名和升级共用暂存逻辑，只允许同一链接身份恢复已占用的目标。重试以当前源记录为准，刷新 home 缓存。历史默认成员沿用首次编辑时的路径身份，短码被新 ID 复用后不会继续指向它。
 
 ## 验证记录
 
@@ -56,6 +57,8 @@
 - Ubuntu-YD7989 · 请求与身份 40/40 · `t3-remote-test --medium "hostname && node --test test/{request-boundaries,accounts,api-keys,installation,mcp,pairing,edgeshort}.test.js"`
 - t3-gcp-tw-8c · Chromium 修复前 6 个断言失败 · `t3-remote-test --medium --browser "hostname && npm install --prefix .r2-check --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright-core@1.56.1 && node .r2-check/admin.mjs before"`
 - t3-gcp-tw-8c · Chromium 修复后 9 项交互通过，五档宽度覆盖错误、数据、空搜索、加载、保存禁用 · `t3-remote-test --medium --browser "hostname && npm install --prefix .r2-check --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright-core@1.56.1 && node .r2-check/admin.mjs after"`
+- Ubuntu-YD7989 · 中断升级与历史默认成员修复前 2 项失败 · `t3-remote-test --light "hostname && node --test --test-name-pattern='root upgrade|legacy default' test/reliability.test.js"`
+- t3-gcp-tw-8c · 恢复与分组 39/39 · `t3-remote-test --medium "hostname && node --test test/{reliability,groups,management-flow,edgeshort}.test.js"`
 
 浏览器脚本与 Playwright 为本次远程临时夹具。常驻回归用例见 `test/link-page.test.js`，使用相同的跨字段关键词 `fixture demo`。
 
