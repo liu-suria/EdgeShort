@@ -288,14 +288,34 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
       return `<div class="api-key-row"><div><strong>${key.source === "device" ? t("device") + " · " : ""}${escapeHtml(key.name)}</strong><code>${escapeHtml(key.prefix)}••••••••••••</code><span>${usage}</span></div>${status}</div>`;
     }).join("") : `<p class="api-key-empty">${t("apiKeyNone")}</p>`;
   }
-  async function loadApiKeys() {
-    const data = await request("/api/api-keys");
-    state.apiKeys = data.keys || [];
-    renderApiKeys();
-  }
   let apiView = 0;
   let inspectedPair = null;
   let keyPoll;
+  const apiActive = view => view === apiView && el.apiDialog.open;
+  function mergeKey(key) {
+    state.apiKeys = [key, ...state.apiKeys.filter(item => item.id !== key.id)]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    renderApiKeys();
+  }
+  function pollDevice(id, view) {
+    clearTimeout(keyPoll);
+    let attempts = 0;
+    async function poll() {
+      const timer = keyPoll;
+      if (!apiActive(view)) return;
+      try {
+        const { keys } = await request("/api/api-keys?id=" + encodeURIComponent(id));
+        if (!apiActive(view) || timer !== keyPoll) return;
+        const key = keys.find(item => item.id === id);
+        if (key) {
+          if (!state.apiKeys.some(item => item.id === id)) mergeKey(key);
+          return;
+        }
+        if (++attempts < 8) keyPoll = setTimeout(poll, 2500);
+      } catch (error) { if (apiActive(view) && timer === keyPoll) showToast(error.message); }
+    }
+    keyPoll = setTimeout(poll, 2500);
+  }
   function resetPair() {
     inspectedPair = null;
     $("#pair-review").hidden = true;
@@ -321,47 +341,60 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
       } else {
         resetPair(); $("#pair-code").value="";
         $("#pair-result").textContent=t(action==="approve"?"pairAllowed":"pairDenied");
-        if(action==="approve") {
-          clearInterval(keyPoll);
-          let attempts=0;
-          keyPoll=setInterval(async()=>{
-            if(++attempts>=8) clearInterval(keyPoll);
-            try {await loadApiKeys();if(state.apiKeys.some(key=>key.id===prior.pairId)) clearInterval(keyPoll);} catch {clearInterval(keyPoll);}
-          },2500);
-        }
+        if (action === "approve") pollDevice(prior.pairId, view);
       }
     } catch(error) {
-      if (view !== apiView || !el.apiDialog.open) return;
+      if (!apiActive(view) || $("#pair-code").value.trim() !== code) return;
       resetPair();
       const labels={invalid_or_expired_code:"pairInvalid",already_decided:"decided",slow_down:"limited",lookup_again:"pairInvalid"};
       $("#pair-result").textContent=labels[error.message]?t(labels[error.message]):error.message;
-    } finally {buttons.forEach(button=>{button.disabled=false;});}
+    } finally { if (apiActive(view)) buttons.forEach(button => { button.disabled = false; }); }
   }
   $("#pair-form").addEventListener("submit",event=>{event.preventDefault();pairRequest("inspect");});
   $("#approve-pair").addEventListener("click",()=>{if(inspectedPair)pairRequest("approve");});
   $("#deny-pair").addEventListener("click",()=>{if(inspectedPair)pairRequest("deny");});
-  el.apiDialog.addEventListener("close", () => {
-    clearInterval(keyPoll);
+  function clearApiDialog() {
+    clearTimeout(keyPoll);
     resetPair();
     $("#pair-code").value = "";
     el.apiKeyValue.value = "";
     el.apiKeyResult.hidden = true;
-  });
+  }
+  el.apiDialog.addEventListener("close", () => { if (!el.apiDialog.open) clearApiDialog(); });
   async function openApiDialog() {
     $("#developer-docs").open = $("#manual-key").open = $("#connector-help").open = false;
-    apiView++;
+    const view = ++apiView;
+    clearApiDialog();
+    state.apiKeys = [];
+    el.apiKeysList.replaceChildren();
+    el.apiKeysSummary.textContent = t("loading");
+    el.generateApiKey.disabled = true;
+    el.apiDialog.querySelectorAll("#pair-form button, #pair-review button").forEach(button => { button.disabled = false; });
     $("#connector-command").textContent = 'node ./edgeshort.mjs pair --origin '+origin()+'\n'+'codex mcp add edgeshort -- node "$PWD/edgeshort.mjs" serve --origin '+origin();
     el.apiKeyForm.reset();
     el.apiBaseUrl.textContent = origin() + "/api/v1";
     $("#mcp-endpoint").textContent = origin() + "/api/mcp";
     renderApiExample();
     el.apiDialog.showModal();
-    try { await loadApiKeys(); } catch (error) { showToast(error.message); }
+    try {
+      const { keys } = await request("/api/api-keys");
+      if (!apiActive(view)) return;
+      state.apiKeys = [...state.apiKeys, ...keys.filter(key => !state.apiKeys.some(item => item.id === key.id))];
+      renderApiKeys();
+    } catch (error) {
+      if (apiActive(view)) el.apiKeysSummary.textContent = error.message;
+    } finally { if (apiActive(view)) el.generateApiKey.disabled = false; }
   }
   async function revokeApiKey(id) {
     const key = state.apiKeys.find((item) => item.id === id);
     if (!key || !window.confirm(t("revokeApiKeyConfirm", { name: key.name }))) return;
-    try { await request(`/api/api-keys/${encodeURIComponent(id)}`, { method: "DELETE" }); await loadApiKeys(); showToast(t("apiKeyRevokedToast")); } catch (error) { showToast(error.message); }
+    const view = apiView;
+    try {
+      await request(`/api/api-keys/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (!apiActive(view)) return;
+      mergeKey({ ...key, revokedAt: new Date().toISOString() });
+      showToast(t("apiKeyRevokedToast"));
+    } catch (error) { if (apiActive(view)) showToast(error.message); }
   }
   async function copy(url) { try { await navigator.clipboard.writeText(url); showToast(t("copied")); } catch { showToast(t("copyFailed")); } }
   // The QR library is only needed once someone opens a code, so load it lazily.
@@ -732,8 +765,10 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     try {
       const data = await request("/api/api-keys", { method: "POST", body: JSON.stringify({ name: el.apiKeyName.value }) });
       if (!el.apiDialog.open || view !== apiView) return;
-      el.apiKeyValue.value = data.key.value; el.apiKeyResult.hidden = false; el.apiKeyName.value = ""; await loadApiKeys();
-    } catch (error) { showToast(error.message); } finally { el.generateApiKey.disabled = false; }
+      const { value, ...key } = data.key;
+      el.apiKeyValue.value = value; el.apiKeyResult.hidden = false; el.apiKeyName.value = "";
+      mergeKey(key);
+    } catch (error) { if (apiActive(view)) showToast(error.message); } finally { if (apiActive(view)) el.generateApiKey.disabled = false; }
   });
   el.copyApiKey.addEventListener("click", async () => { try { await navigator.clipboard.writeText(el.apiKeyValue.value); showToast(t("apiKeyCopied")); } catch { showToast(t("copyFailed")); } });
   el.apiKeysList.addEventListener("click", (event) => { const button = event.target.closest("button[data-revoke-api-key]"); if (button) revokeApiKey(button.dataset.revokeApiKey); });
