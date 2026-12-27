@@ -137,6 +137,7 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     renderGroups(); renderLinks();
   }
   async function loadLinks() {
+    clearTimeout(state.searchTimer);
     const seq = ++listRequest;
     const query = new URLSearchParams({ limit: String(DASHBOARD_PAGE_SIZE) });
     if (pageHistory.at(-1)) query.set("cursor", pageHistory.at(-1));
@@ -156,10 +157,11 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     } finally { if (state.user === user && seq === listRequest) setLoading(false); }
   }
   function clearPrivateView() {
+    clearTimeout(state.searchTimer);
     document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
     state.links = []; state.groups = []; state.apiKeys = []; state.accounts = [];
     displayedQuery = null; listRequest++; resetPages(); state.editing = null; state.groupFilter = "*";
-    el.apiKeyValue.value = ""; el.apiKeyResult.hidden = true; el.apiKeysList.replaceChildren();
+    el.apiKeysList.replaceChildren();
     $("#managed-user").replaceChildren(); $("#account-groups").replaceChildren(); $("#users-form").reset();
     el.search.value = ""; el.linkForm.reset(); renderGroups(); renderLinks();
   }
@@ -270,6 +272,7 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     state.apiKeys = data.keys || [];
     renderApiKeys();
   }
+  let apiView = 0;
   let inspectedPair = null;
   let keyPoll;
   function resetPair() {
@@ -279,6 +282,7 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
   }
   $("#pair-code").addEventListener("input", resetPair);
   async function pairRequest(action) {
+    const view = apiView;
     const code = $("#pair-code").value.trim();
     const prior = inspectedPair;
     const user = state.user;
@@ -286,7 +290,7 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     buttons.forEach(button => { button.disabled = true; });
     try {
       const data = await request("/api/device/authorize",{method:"POST",body:JSON.stringify({action,user_code:code,pairId:prior?.pairId})});
-      if(state.user !== user || !el.apiDialog.open || $("#pair-code").value.trim() !== code) return;
+      if(view !== apiView || state.user !== user || !el.apiDialog.open || $("#pair-code").value.trim() !== code) return;
       if(action === "inspect") {
         inspectedPair=data;
         $("#pair-device").textContent=data.clientName;
@@ -306,6 +310,7 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
         }
       }
     } catch(error) {
+      if (view !== apiView || !el.apiDialog.open) return;
       resetPair();
       const labels={invalid_or_expired_code:"pairInvalid",already_decided:"decided",slow_down:"limited",lookup_again:"pairInvalid"};
       $("#pair-result").textContent=labels[error.message]?t(labels[error.message]):error.message;
@@ -314,12 +319,18 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
   $("#pair-form").addEventListener("submit",event=>{event.preventDefault();pairRequest("inspect");});
   $("#approve-pair").addEventListener("click",()=>{if(inspectedPair)pairRequest("approve");});
   $("#deny-pair").addEventListener("click",()=>{if(inspectedPair)pairRequest("deny");});
-  el.apiDialog.addEventListener("close",()=>{clearInterval(keyPoll);resetPair();});
+  el.apiDialog.addEventListener("close", () => {
+    clearInterval(keyPoll);
+    resetPair();
+    $("#pair-code").value = "";
+    el.apiKeyValue.value = "";
+    el.apiKeyResult.hidden = true;
+  });
   async function openApiDialog() {
     $("#developer-docs").open = $("#manual-key").open = $("#connector-help").open = false;
-    resetPair(); $("#pair-code").value="";
+    apiView++;
     $("#connector-command").textContent = 'node ./edgeshort.mjs pair --origin '+origin()+'\n'+'codex mcp add edgeshort -- node "$PWD/edgeshort.mjs" serve --origin '+origin();
-    el.apiKeyForm.reset(); el.apiKeyResult.hidden = true; el.apiKeyValue.value = "";
+    el.apiKeyForm.reset();
     el.apiBaseUrl.textContent = origin() + "/api/v1";
     $("#mcp-endpoint").textContent = origin() + "/api/mcp";
     renderApiExample();
@@ -431,9 +442,12 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
       renderGroups(); renderLinks();
     } catch (error) { showToast(error.message); }
   }
+  let groupExpiryDirty = false;
+  $("#group-days").addEventListener("input", () => { groupExpiryDirty = true; });
   $("#group-expiry").addEventListener("click", () => {
     const group = state.groups.find(item => item.name === state.groupFilter);
     $("#current-group-expiry").textContent = "/" + group.name + " · " + (group.expiresAt ? formatDateTime(group.expiresAt) : t("neverExpires"));
+    groupExpiryDirty = false;
     $("#group-days").value = remainingDays(group.expiresAt);
     $("#group-expiry-error").textContent = "";
     $("#expiry-dialog").showModal();
@@ -442,6 +456,7 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
   $("#group-expiry-form").addEventListener("submit", async event => {
     event.preventDefault();
     const name = state.groupFilter;
+    if (!groupExpiryDirty) return $("#expiry-dialog").close();
     const days = $("#group-days").value;
     try {
       const data = await request("/api/groups/" + name, { method: "PATCH", body: JSON.stringify({ expiresAt: days ? Number(days) : null }) });
@@ -477,14 +492,13 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     if (!group || state.user?.role !== "admin") return $("#domain-dialog").close();
     const active = group.domain?.active;
     const pending = group.domain?.pending;
-    const admin = state.user?.role === "admin";
     $("#domain-name").value = active?.hostname || "";
     $("#domain-current").textContent = group.name + " · " + t("activeDomain") + " · " + group.shortUrl;
     $("#domain-pending").textContent = pending ? t("pendingDomain") + " · " + pending.hostname + " · " + pending.requestedBy : "";
     $("#domain-help").textContent = t(location.hostname === "127.0.0.1" ? "localDomain" : "reviewDomain");
     $("#domain-field").hidden = $("#domain-name").disabled = $("#apply-domain").hidden = Boolean(pending);
-    $("#approve-domain").hidden = $("#reject-domain").hidden = !(admin && pending);
-    $("#unbind-domain").hidden = !(admin && active);
+    $("#approve-domain").hidden = $("#reject-domain").hidden = !pending;
+    $("#unbind-domain").hidden = !active;
   }
   $("#group-domain").addEventListener("click", async () => {
     if (state.user?.role !== "admin" || !state.groups.some(group => group.name === state.groupFilter)) return;
@@ -553,11 +567,13 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     $("#account-status").hidden = !account;
     $("#account-enabled").checked = account?.enabled ?? true;
     $("#account-error").textContent = "";
-    $("#account-groups").replaceChildren(...state.groups.map(group => {
+    // A failed or stale link page may omit groups already assigned to this account.
+    const names = new Set([...state.groups.map(group => group.name), ...(account?.groups ?? [])]);
+    $("#account-groups").replaceChildren(...Array.from(names, group => {
       const label = document.createElement("label");
       const box = document.createElement("input");
-      box.type = "checkbox"; box.value = group.name; box.checked = account?.groups.includes(group.name) ?? false;
-      label.append(box, group.name); return label;
+      box.type = "checkbox"; box.value = group; box.defaultChecked = account?.groups.includes(group) ?? false;
+      label.append(box, group); return label;
     }));
   }
   async function loadAccounts(selected = "") {
@@ -577,9 +593,12 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
   $("#users-form").addEventListener("submit", async event => {
     event.preventDefault();
     const account = state.accounts.find(user => user.username === $("#managed-user").value);
-    const groups = [...$("#account-groups").querySelectorAll("input:checked")].map(box => box.value);
-    const body = account ? { groups, enabled: $("#account-enabled").checked, revision: account.revision }
-      : { username: $("#account-name").value.trim(), password: $("#account-password").value, groups };
+    const boxes = [...$("#account-groups").querySelectorAll("input")];
+    const body = account ? { enabled: $("#account-enabled").checked, revision: account.revision }
+      : { username: $("#account-name").value.trim(), password: $("#account-password").value };
+    if (!account || boxes.some(box => box.checked !== box.defaultChecked)) {
+      body.groups = boxes.filter(box => box.checked).map(box => box.value);
+    }
     $("#save-user").disabled = true;
     try {
       const data = await request(account ? "/api/users/" + account.username : "/api/users", {
@@ -681,8 +700,10 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
   });
   el.apiKeyForm.addEventListener("submit", async (event) => {
     event.preventDefault(); el.generateApiKey.disabled = true;
+    const view = apiView;
     try {
       const data = await request("/api/api-keys", { method: "POST", body: JSON.stringify({ name: el.apiKeyName.value }) });
+      if (!el.apiDialog.open || view !== apiView) return;
       el.apiKeyValue.value = data.key.value; el.apiKeyResult.hidden = false; el.apiKeyName.value = ""; await loadApiKeys();
     } catch (error) { showToast(error.message); } finally { el.generateApiKey.disabled = false; }
   });
@@ -692,10 +713,15 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
   $("#group-panel").addEventListener("pointerover", (event) => { const button = event.target.closest("[data-qr]"); if (button && event.pointerType !== "touch") showQr(button.closest(".qr-control")); });
   $("#group-panel").addEventListener("pointerout", (event) => { const control = event.target.closest(".qr-control"); if (control && !control.contains(event.relatedTarget) && control.dataset.pinned !== "true") control.querySelector(".qr-popover").hidden = true; });
   $("#group-panel").addEventListener("focusin", (event) => { const button = event.target.closest("[data-qr]"); if (button) showQr(button.closest(".qr-control")); });
-  el.search.addEventListener("input", () => {
-    clearTimeout(state.searchTimer); listRequest++; resetPages();
-    state.searchTimer = setTimeout(() => { if (state.user) loadLinks(); }, 160);
-  });
+  function scheduleSearch(event) {
+    clearTimeout(state.searchTimer);
+    listRequest++;
+    if (event.isComposing || !state.user) return;
+    resetPages();
+    state.searchTimer = setTimeout(loadLinks, 160);
+  }
+  el.search.addEventListener("input", scheduleSearch);
+  el.search.addEventListener("compositionend", scheduleSearch);
   $("#next-page").addEventListener("click", () => {
     if (nextCursor) { pageHistory.push(nextCursor); nextCursor = null; loadLinks(); }
   });
@@ -703,7 +729,7 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     if (pageHistory.length > 1) { pageHistory.pop(); nextCursor = null; loadLinks(); }
   });
   el.languageToggle.addEventListener("click", () => { state.language = state.language === "zh" ? "en" : "zh"; localStorage.setItem("edgeshort:language", state.language); applyLanguage(); });
-  document.addEventListener("keydown", (event) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); el.search.focus(); } });
+  document.addEventListener("keydown", (event) => { if (!event.isComposing && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); el.search.focus(); } });
   (async () => {
     const pendingLogin = sessionStorage.getItem("edgeshort:pending-login") === "1";
     try {

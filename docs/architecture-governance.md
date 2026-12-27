@@ -32,6 +32,7 @@
 7. Makers 路由发现。构建器按文本匹配 `onRequest`，可能把工具函数识别为入口。JSON 媒体类型检查改名为 `hasJsonContentType`。架构测试扫描 Edge、Cloud 和共用查询模块，要求匹配到的标识符是当前模块导出的方法处理器或通用处理器。
 8. 跳转与计数。根路径读取跨过编辑时，重新读取映射，避免回填旧缓存。分片两次写入均未获确认时，后续批次另用新分片，保留可能已持久化的快照。改名与升级分组复制源路径的旧计数及原时间，忽略目标路径残留值。
 9. 账号与请求。登录、会话和 Key 均要求成员身份与所读记录一致、授权组列表有效。REST 与 MCP 以字节校验请求体。配对只将应用定义的请求错误返回客户端，存储异常返回 503。错误日志保留操作与合法 HTTP 状态，去掉异常原文。
+10. 后台表单。账号授权选项合并账号已有授权，勾选不变时只提交账号状态。分组有效期只有在输入后才更新。弹窗关闭清除明文，迟到的签发响应不能填入新弹窗。搜索等待输入法组词结束。清除废弃的短码样式。
 
 ## 验证记录
 
@@ -53,6 +54,8 @@
 - t3-gcp-tw-8c · 跳转及计数 37/37 · `t3-remote-test --medium "hostname && node --test test/{reliability,edgeshort,groups,publication}.test.js"`
 - YD-1380 · 修复前 4 项失败 · `t3-remote-test --light "hostname && node --test test/request-boundaries.test.js"`
 - Ubuntu-YD7989 · 请求与身份 40/40 · `t3-remote-test --medium "hostname && node --test test/{request-boundaries,accounts,api-keys,installation,mcp,pairing,edgeshort}.test.js"`
+- t3-gcp-tw-8c · Chromium 修复前 6 个断言失败 · `t3-remote-test --medium --browser "hostname && npm install --prefix .r2-check --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright-core@1.56.1 && node .r2-check/admin.mjs before"`
+- t3-gcp-tw-8c · Chromium 修复后 9 项交互通过，五档宽度覆盖错误、数据、空搜索、加载、保存禁用 · `t3-remote-test --medium --browser "hostname && npm install --prefix .r2-check --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright-core@1.56.1 && node .r2-check/admin.mjs after"`
 
 浏览器脚本与 Playwright 为本次远程临时夹具。常驻回归用例见 `test/link-page.test.js`，使用相同的跨字段关键词 `fixture demo`。
 
