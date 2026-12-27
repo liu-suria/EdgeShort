@@ -34,6 +34,7 @@
 9. 账号与请求。登录、会话和 Key 均要求成员身份与所读记录一致、授权组列表有效。REST 与 MCP 以字节校验请求体。配对只将应用定义的请求错误返回客户端，存储异常返回 503。错误日志保留操作与合法 HTTP 状态，去掉异常原文。
 10. 后台表单。账号授权选项合并账号已有授权，勾选不变时只提交账号状态。分组有效期只有在输入后才更新。弹窗关闭清除明文，迟到的签发响应不能填入新弹窗。搜索等待输入法组词结束。清除废弃的短码样式。
 11. 中断恢复。改名和升级共用暂存逻辑，只允许同一链接身份恢复已占用的目标。重试以当前源记录为准，刷新 home 缓存。历史默认成员沿用首次编辑时的路径身份，短码被新 ID 复用后不会继续指向它。
+12. 发布边界。Makers 会复制工程文件。中间件对测试和治理文件、根目录说明、包清单、配置及中间件源码返回不缓存的 404，不占用 docs 和 test 短码或分组。保护依赖中间件执行，原始静态产物中仍有这些文件。
 
 ## 验证记录
 
@@ -46,11 +47,13 @@
 - links · FnOS-DX5189 · 48/48 · `t3-remote-test --medium "hostname && node --test test/{publication,link-page,management-flow,accounts,domains,groups,edgeshort,mcp,reliability,agent-guide}.test.js"`
 - ui-before · YD-1380 · Chromium 复现筛选后编辑丢行 · `t3-remote-test --medium --browser "hostname && npm install --prefix .governance-logs --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright-core@1.56.1 && node .governance-logs/ui.mjs before"`
 - ui · FnOS-DX5189 · Chromium 修复后 1440、1280、1024、768、390 五档登录报错、数据、无匹配、保存禁用、加载均无页面横向溢出。保存保留到期时间、顺序和匹配行。专项 5/5 · `t3-remote-test --medium --browser "hostname && npm install --prefix .governance-logs --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright-core@1.56.1 && node .governance-logs/ui.mjs after && node --test test/{architecture,link-page,management-flow}.test.js"`
-
 - contracts · Ubuntu-YD7989 · 5/5 · `t3-remote-test --light "hostname && node --test test/{contracts,agent-guide}.test.js"`
 - 收尾 · YD-1380 · 68/68，HA 通过 · `t3-remote-test --heavy "hostname && npm test && npm run test:ha"`。强制重启后保留 10 次访问，双进程并发 20 次再由存活进程处理 1 次，恢复 11 个逐项校验的对象。旧会话、口令、Key、授权及跳转均通过。
 - 终审修复 · YD-1380 · 改名前 `t3-remote-test --light "hostname && node --test --test-name-pattern=Makers test/architecture.test.js"` 命中 `_lib.js` 的误匹配。改名后 `t3-remote-test --light "hostname && npm test"` 通过 69/69。
 - Makers 构建对照 · YD-1380 · `t3-remote-test --medium "hostname && bash .makers-r1/build.sh"`。临时脚本在三个独立副本执行 `edgeone makers build`（CLI 1.7.15），比较输出的 `edge-functions/config.json` 路由表达式集合和 `index.js` 中的 `pagesFunctionResponse = onRequest;` 次数。主线 `2679052` 为 22 条、0 次，修复前 `bc2d10a` 为 24 条、6 次，修复后为 22 条、0 次，与主线集合一致。误生成的 `^/_lib$` 和 `^/_pairing$` 已消失。
+
+### 第二轮
+
 - Ubuntu-YD7989 · 修复前复现 3 项故障 · `t3-remote-test --light "hostname && node --test test/reliability.test.js"`
 - t3-gcp-tw-8c · 跳转及计数 37/37 · `t3-remote-test --medium "hostname && node --test test/{reliability,edgeshort,groups,publication}.test.js"`
 - YD-1380 · 修复前 4 项失败 · `t3-remote-test --light "hostname && node --test test/request-boundaries.test.js"`
@@ -60,7 +63,9 @@
 - Ubuntu-YD7989 · 中断升级与历史默认成员修复前 2 项失败 · `t3-remote-test --light "hostname && node --test --test-name-pattern='root upgrade|legacy default' test/reliability.test.js"`
 - t3-gcp-tw-8c · 恢复与分组 39/39 · `t3-remote-test --medium "hostname && node --test test/{reliability,groups,management-flow,edgeshort}.test.js"`
 
-浏览器脚本与 Playwright 为本次远程临时夹具。常驻回归用例见 `test/link-page.test.js`，使用相同的跨字段关键词 `fixture demo`。
+两轮浏览器脚本、Playwright 和构建对比脚本为远程临时夹具。首轮搜索常驻回归用例见 `test/link-page.test.js`，使用相同的跨字段关键词 `fixture demo`。
+
+第二轮构建在 `origin/main`（2679052）和待提交代码的独立副本中运行 CLI 1.7.15 的 `edgeone makers build`。两份产物的 22 条路由和方法集合一致，均无多余通用分支。中间件按默认规则覆盖全部路径，管理台、查询模块、说明和连接器共 7 份公开资源与源文件逐字节一致。HA 强制重启保留 10 次访问，双进程并发和故障后续写共 21 次，恢复 11 个已校验对象。
 
 ## 后续与边界
 
@@ -70,4 +75,9 @@
 
 ## Pending User Decisions
 
-暂无。保留历史会话、旧 Key 扫描、存量计数和 pending 域名处理。移除这些读取路径需要存量证据。锁超时接管、分片压缩涉及并发写入与恢复策略，未改变。
+本轮无需迁移或上线。保留历史会话、旧 Key 扫描、存量计数和 pending 域名处理。移除这些读取路径需要存量证据。
+
+涉及并发策略的两处现有限制仍需在改变写入协议前定案，以下为代码审查结论，未在生产验证。
+
+- 登录失败计数是按 IP 的读改写，并发失败可能少计。严格跨实例计数需要原子票据或串行化，并明确存储不可用时是否继续允许登录。
+- 域名激活检查和短链修改分别持有域名锁与路径锁，二者不构成事务。若要求同时写入也严格互斥，需要决定能否接受额外协调写入及冲突重试。未改动锁格式、强制接管或分片压缩策略。
