@@ -27,5 +27,10 @@ test("the Agent reference includes each public REST operation and MCP tool", asy
     }
   }
   assert.deepEqual(documented, expected);
+  const guideOperations = new Set();
+  for (const [, methods, path] of guide.matchAll(/^\| ([A-Z]+(?: \/ [A-Z]+)*) (\/\S+) \|/gm)) {
+    for (const method of methods.split(" / ")) guideOperations.add(method.toLowerCase() + " " + path);
+  }
+  assert.deepEqual(guideOperations, expected);
   for (const tool of tools) assert.ok(guide.includes("| `" + tool.name + "` |"), tool.name);
 });

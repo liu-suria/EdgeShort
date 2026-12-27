@@ -1,7 +1,9 @@
 export const MAX_EXPIRY_DAYS = 36_500;
 export const MAX_URL_LENGTH = 2048;
 export const MAX_TITLE_LENGTH = 120;
-export const CODE_PATTERN = /^[A-Za-z0-9_-]{1,16}$/;
+export const MAX_CODE_LENGTH = 16;
+export const CODE_PATTERN = new RegExp(`^[A-Za-z0-9_-]{1,${MAX_CODE_LENGTH}}$`);
+export const GROUP_PATTERN = new RegExp(`^[a-z][a-z0-9-]{0,${MAX_CODE_LENGTH - 1}}$`);
 const RESERVED_CODES = new Set([
   "admin", "api", "favicon", "faviconico", "robots", "sitemap", "assets",
   "edge-functions", "cloud-functions", "index", "login", "logout",
@@ -12,7 +14,7 @@ export function isCodeShape(input) {
 }
 
 export function isGroupName(value) {
-  return isCodeShape(value) && /^[a-z][a-z0-9-]*$/.test(value);
+  return isCodeShape(value) && GROUP_PATTERN.test(value);
 }
 
 export function linkPath(group, code) {

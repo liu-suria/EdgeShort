@@ -7,7 +7,7 @@
 | 入口 | 调用方向和状态 |
 | --- | --- |
 | 访客 | middleware 区分平台与品牌域名，内部路由解析成员或品牌绑定，跳转读取根路径类型和链接缓存，GET 等待访问分片写入。错误页由 `_error-page.js` 输出。 |
-| 管理台 | `admin/app.js` 管理登录、筛选与游标、对话框和请求世代。会话接口可带首屏数据。公开链接和授权范围由服务端返回。 |
+| 管理台 | `admin/app.js` 管理登录、筛选与游标、对话框和请求序号。会话接口可带首屏数据。公开链接和授权范围由服务端返回。 |
 | 管理与集成 | 会话和 v1 Key 分别鉴权，链接与分组共用处理器。MCP 每次 POST 验证身份并复用这些处理器。设备配对只在兑换时生成 Key。独立下载的连接器不依赖仓库模块。 |
 | Cloud | 首次设置、登录与成员管理使用 Node。Edge 读取安装配置、校验签名和实时权限。管理员登录名与存储 owner `admin` 分离。 |
 | 测试 | `preview.mjs` 发现真实路由，回环 HTTP 使用内存或本地磁盘。HA 演练用两个进程共享原子文件夹具。均不访问生产。 |
@@ -26,8 +26,9 @@
 1. 存储。统一条件创建与锁释放，只把 SDK 条件冲突映射成占用。路径锁仍用 ISO 时间，账号和域名锁仍用毫秒。存储层封装分页前缀、根筛选、并发上限及目录键。旧数据无需迁移。
 2. 运行时。Cloud 独占口令派生、登录限流和成员写入。Edge 共享签名 Cookie 格式和实时身份查询。静态检查覆盖模块循环、反向依赖及 SDK 入口，独立实现验证口令摘要互操作。
 3. Key。手动与配对共用生成、查找、脱敏和 owner 规则。设备兑换冲突一律失败，手动写入保留同一记录的重试识别。MCP 与配对共用来源和 JSON 媒体类型检查，各自保留协议错误格式。
-4. 短链。_link-model.js 统一短码、分组、路径和有效期。_publication.js 统一记录到公开响应的转换。访客与列表只依赖域名注册表读取，不加载管理处理器。列表和详情复用计数合并，保留各自的故障策略。
-5. 管理台。公开、无依赖的 link-query.js 供静态 ES 模块与 Edge 共用。关键词跨 URL 和备注时，原就地编辑会错误隐藏匹配行。统一搜索、文件名顺序和首屏条数，保留无需重新拉取整页的更新方式。
+4. 短链。`_link-model.js` 统一短码、分组、路径和有效期。`_publication.js` 统一记录到公开响应的转换。访客与列表读取域名注册表时不加载域名管理处理器。列表和详情复用计数合并，保留各自的故障策略。
+5. 管理台。公开、无依赖的 `link-query.js` 供静态 ES 模块与 Edge 共用。关键词跨 URL 和备注时，原就地编辑会错误隐藏匹配行。统一搜索、文件名顺序和首屏条数，保留无需重新拉取整页的更新方式。
+6. 跨入口契约。静态表单、OpenAPI 与运行时对照字段和范围，指南与路由对照操作集合，MCP 对照列表参数。首页是共享颜色的基准，错误页保持内联以支持品牌域名。管理台保留独立的浅色对比度。CI 同时检查错误响应、全站安全头及管理页缓存。
 
 ## 验证记录
 
@@ -41,11 +42,16 @@
 - ui-before · YD-1380 · Chromium 复现筛选后编辑丢行 · `t3-remote-test --medium --browser "hostname && npm install --prefix .governance-logs --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright-core@1.56.1 && node .governance-logs/ui.mjs before"`
 - ui · FnOS-DX5189 · Chromium 修复后 1440、1280、1024、768、390 五档登录报错、数据、无匹配、保存禁用、加载均无页面横向溢出。保存保留到期时间、顺序和匹配行。专项 5/5 · `t3-remote-test --medium --browser "hostname && npm install --prefix .governance-logs --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright-core@1.56.1 && node .governance-logs/ui.mjs after && node --test test/{architecture,link-page,management-flow}.test.js"`
 
-浏览器脚本与 Playwright 为本次远程临时夹具。常驻回归用例见 test/link-page.test.js，使用相同的跨字段关键词 `fixture demo`。
+- contracts · Ubuntu-YD7989 · 5/5 · `t3-remote-test --light "hostname && node --test test/{contracts,agent-guide}.test.js"`
+- 收尾 · YD-1380 · 68/68，HA 通过 · `t3-remote-test --heavy "hostname && npm test && npm run test:ha"`。强制重启后保留 10 次访问，双进程并发 20 次再由存活进程处理 1 次，恢复 11 个逐项校验的对象。旧会话、口令、Key、授权及跳转均通过。
 
-## 待办
+浏览器脚本与 Playwright 为本次远程临时夹具。常驻回归用例见 `test/link-page.test.js`，使用相同的跨字段关键词 `fixture demo`。
 
-- P2 校验静态表单、设计色、错误页、API 描述、指南和部署头的契约。
+## 后续与边界
+
+- 保留 MCP 的 HTTP 适配，以便复用 REST 授权、锁和缓存失效。保留单段和多段路由文件以匹配 Makers 的文件路由入口。
+- 缓存失效仍按节点尽力执行，访问计数写入失败仍返回 degraded 并记录警告。HA 覆盖进程和对象恢复，未模拟跨区域故障。
+- 本分支未部署。发布前在独立 Makers 预览核对根目录共享模块加载、品牌域名改写及节点缓存。未执行线上操作。
 
 ## Pending User Decisions
 

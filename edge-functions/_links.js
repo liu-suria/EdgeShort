@@ -5,7 +5,7 @@ import { publishedLink } from "./_publication.js";
 import { requireGroupAccess } from "./_accounts.js";
 import { HttpError, errorResponse, makeRecordId, readJson } from "./_lib.js";
 import {
-  isGroupName, linkPath, makeCode, MAX_EXPIRY_DAYS, normaliseCode, normaliseExpiry, normaliseTitle, normaliseUrl,
+  isGroupName, linkPath, makeCode, MAX_CODE_LENGTH, MAX_EXPIRY_DAYS, normaliseCode, normaliseExpiry, normaliseTitle, normaliseUrl,
   routeLinkPath, splitLinkPath,
 } from "./_link-model.js";
 import {
@@ -15,7 +15,7 @@ import { invalidate } from "./_redirect.js";
 import { withRouteLocks } from "./_route-lock.js";
 
 const BAD_URL = "Enter a valid http:// or https:// destination URL";
-const BAD_CODE = "Short code must be 1–16 letters, numbers, hyphens, or underscores, and cannot be reserved";
+const BAD_CODE = `Short code must be 1–${MAX_CODE_LENGTH} letters, numbers, hyphens, or underscores, and cannot be reserved`;
 const SELF_LINK = "The destination cannot be a short link on this site (it would redirect in a loop)";
 const BAD_EXPIRY = `Expiration must be a future date/time or a whole number of days from 1 to ${MAX_EXPIRY_DAYS}`;
 
