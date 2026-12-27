@@ -31,7 +31,8 @@ function apiToken(request) {
 function touchUsage(store, id, waitUntil) {
   const now = Date.now();
   if (now - (lastUsageWrite.get(id) || 0) < USAGE_WRITE_GAP_MS) return;
-  if (lastUsageWrite.size > 200) lastUsageWrite.clear();
+  lastUsageWrite.delete(id);
+  if (lastUsageWrite.size >= 200) lastUsageWrite.delete(lastUsageWrite.keys().next().value);
   lastUsageWrite.set(id, now);
   const task = store.setJSON(usageKey(id), { at: new Date(now).toISOString() }).catch(() => {});
   if (typeof waitUntil === "function") waitUntil(task);

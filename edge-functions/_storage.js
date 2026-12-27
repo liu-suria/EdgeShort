@@ -6,7 +6,7 @@ import { getStore } from "@edgeone/pages-blob";
 import { isLinkPath, linkId } from "./_link-model.js";
 
 const STORE_NAME = "edgeshort-links";
-const READ_CONCURRENCY = 25;
+export const READ_CONCURRENCY = 25;
 
 let factory = () => getStore(STORE_NAME);
 let instance = null;
@@ -46,7 +46,7 @@ export async function domainRegistry(store) {
 
 const asObject = (value) => (value && typeof value === "object" ? value : null);
 
-async function mapLimit(items, limit, fn) {
+export async function mapLimit(items, limit, fn) {
   const results = new Array(items.length);
   let next = 0;
   const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
@@ -76,11 +76,13 @@ export async function readMappingPage(store, group, limit, cursor) {
 
 // Domain activation is rare; inspect mappings in bounded batches and stop on a match.
 export async function hasLinkMatching(store, predicate) {
-  const keys = await listKeys(store, linkPrefix);
-  for (let i = 0; i < keys.length; i += READ_CONCURRENCY) {
-    const records = await Promise.all(keys.slice(i, i + READ_CONCURRENCY).map(key => store.get(key, { type: "json", consistency: "strong" })));
-    if (records.some(link => link?.url && predicate(link))) return true;
-  }
+  let cursor;
+  do {
+    const page = await readMappingPage(store, null, READ_CONCURRENCY, cursor);
+    if (page.rows.some(link => link?.url && predicate(link))) return true;
+    if (page.cursor && page.cursor === cursor) throw new Error("Storage cursor did not advance");
+    cursor = page.cursor;
+  } while (cursor);
   return false;
 }
 
@@ -108,6 +110,9 @@ async function legacyCounter(store, code) {
 // The source remains authoritative until the route switch commits. Neither a
 // rename nor a group upgrade is a visit. Do not fabricate a new timestamp.
 export async function stageLinkMove(store, from, record) {
+  // Read before staging. After publication an interrupted upgrade must leave
+  // home readable and retryable by the same identity until the root switches.
+  const counter = await legacyCounter(store, from);
   const to = record.code;
   if (!await writeIfNew(store, recordKey(to), record)) {
     // Resume only our own interrupted move, using the latest source fields.
@@ -115,7 +120,6 @@ export async function stageLinkMove(store, from, record) {
     if (!target?.url || linkId(target) !== record.id) return false;
     await saveRecord(store, record);
   }
-  const counter = await legacyCounter(store, from);
   if (counter.count || counter.at) await store.setJSON(visitsKey(to), counter);
   else if (await store.get(visitsKey(to), { type: "json", consistency: "strong" })) await store.delete(visitsKey(to));
   return true;
@@ -183,10 +187,12 @@ export async function saveApiKey(store, record) {
   await store.setJSON(apiKeyKey(record.id), record);
 }
 
-export async function listApiKeys(store, owner, { includeUsage = true } = {}) {
-  const keys = await listKeys(store, apiKeyPrefix);
+export async function listApiKeys(store, owner, { includeUsage = true, id = null } = {}) {
+  const keys = id === null ? await listKeys(store, apiKeyPrefix) : [id];
   const records = await mapLimit(keys, READ_CONCURRENCY, async (key) => {
-    const record = asObject(await store.get(key, { type: "json", consistency: "strong" }));
+    const record = id === null
+      ? asObject(await store.get(key, { type: "json", consistency: "strong" }))
+      : await getApiKey(store, id);
     if (!record || (owner !== undefined && (record.owner ?? "admin") !== owner)) return null;
     if (!includeUsage) return record;
     // Usage is best-effort display data.

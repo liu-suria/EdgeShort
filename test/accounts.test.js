@@ -58,6 +58,8 @@ test("two members have live group-scoped access", async t => {
       }
       const foreignKey = users.find(x => x !== user).keyId;
       assert.deepEqual((await session("/api-keys")).keys.map(k => k.id), [user.keyId]);
+      assert.deepEqual((await session("/api-keys?id=" + foreignKey)).keys, []);
+      assert.deepEqual((await session("/api-keys?id=" + user.keyId)).keys, (await session("/api-keys")).keys);
       await session("/api-keys/" + foreignKey, "DELETE", undefined, 404);
       await session("/users", "GET", undefined, 403);
       await session("/users/" + user.username, "PATCH", { groups: [other] }, 403);

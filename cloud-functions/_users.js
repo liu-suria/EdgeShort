@@ -3,7 +3,7 @@ import { isMemberName, publicAccount, readAccount, requireAdmin, requireAuth } f
 import { getInstallation } from "../edge-functions/_installation.js";
 import { isGroupName } from "../edge-functions/_link-model.js";
 import { errorResponse, HttpError, json } from "../edge-functions/_lib.js";
-import { getLinkStore, getRecord, userKey, userPrefix } from "../edge-functions/_storage.js";
+import { getLinkStore, getRecord, mapLimit, READ_CONCURRENCY, userKey, userPrefix } from "../edge-functions/_storage.js";
 import { passwordRecord } from "./_password.js";
 
 export function adminOnly(run) {
@@ -20,7 +20,7 @@ export function adminOnly(run) {
 async function validatedGroups(store, groups) {
   if (!Array.isArray(groups) || !groups.every(isGroupName)) throw new HttpError(422, "分组列表无效");
   const unique = [...new Set(groups)].sort();
-  const records = await Promise.all(unique.map(name => getRecord(store, name)));
+  const records = await mapLimit(unique, READ_CONCURRENCY, name => getRecord(store, name));
   if (records.some(row => row?.kind !== "group")) throw new HttpError(422, "只能授权已有分组");
   return unique;
 }
@@ -37,7 +37,7 @@ export async function createAccount(store, { username, password, groups = [] }) 
 
 export async function listAccounts(store) {
   const { blobs } = await store.list({ prefix: userPrefix, consistency: "strong" });
-  const rows = await Promise.all(blobs.map(({ key }) => store.get(key, { type: "json", consistency: "strong" })));
+  const rows = await mapLimit(blobs, READ_CONCURRENCY, ({ key }) => store.get(key, { type: "json", consistency: "strong" }));
   return rows.filter(Boolean).map(publicAccount).sort((a, b) => a.username.localeCompare(b.username));
 }
 

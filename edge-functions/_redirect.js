@@ -97,8 +97,14 @@ export async function lookupRoot(store, code, origin, waitUntil) {
 }
 
 export async function lookupLink(store, code, origin, waitUntil, root) {
+  const agrees = link => {
+    if (root?.record === undefined || root.generation !== epoch) return true;
+    const current = root.record;
+    return current?.url === link.url && linkId(current) === linkId(link) &&
+      (current.expiresAt ?? null) === (link.expiresAt ?? null);
+  };
   const hit = cache.get(code);
-  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return { link: hit.link, source: "instance" };
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS && agrees(hit.link)) return { link: hit.link, source: "instance" };
 
   const startedAt = epoch;
   const edge = await openEdgeCache();
@@ -108,7 +114,7 @@ export async function lookupLink(store, code, origin, waitUntil, root) {
       const cached = await edge.match(key);
       if (cached?.status === 200 && startedAt === epoch) {
         const link = await cached.json();
-        if (link?.url && link.code === code && startedAt === epoch) return { link, source: "edge" };
+        if (link?.url && link.code === code && startedAt === epoch && agrees(link)) return { link, source: "edge" };
       }
     } catch {
       // EO may throw 504 for an expired entry. Read the current Blob below.

@@ -7,7 +7,9 @@ export async function onRequestGet(context) {
   const auth = await requireAuth(context);
   if (auth.response) return auth.response;
   try {
-    return json({ keys: (await listApiKeys(getLinkStore(), keyOwner(auth.user))).map(publicApiKey) });
+    const store = getLinkStore(), owner = keyOwner(auth.user);
+    const id = new URL(context.request.url).searchParams.get("id");
+    return json({ keys: (await listApiKeys(store, owner, { id })).map(publicApiKey) });
   } catch (error) {
     return errorResponse(error, json, "Unable to load API keys");
   }
