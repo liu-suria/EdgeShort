@@ -70,8 +70,8 @@ function groupExpiry(input) {
   return expiry;
 }
 
-export function groupHandlers(authorise, respond) {
-  const handle = (run) => async (context) => {
+function groupGuard(authorise, respond) {
+  return (run) => async (context) => {
     const auth = await authorise(context);
     if (auth.response) return auth.response;
     try {
@@ -85,20 +85,31 @@ export function groupHandlers(authorise, respond) {
       return errorResponse(error, respond, "Unable to manage group");
     }
   };
+}
+
+// Separate collection and item entry points so Makers can omit unused operations.
+export function groupCollection(authorise, respond) {
+  const handle = groupGuard(authorise, respond);
   return {
     list: handle(async (store, origin, _name, _body, user) => {
       const [groups, domains] = await Promise.all([listGroups(store, user.role === "admin" ? undefined : user.groups), domainRegistry(store)]);
       return respond({ groups: groups.map(row => publishedGroup(row, domains, origin, user.role === "admin")) });
-    }),
-    get: handle(async (store, origin, name, _body, user) => {
-      const group = await requireGroup(store, name);
-      return respond({ group: publishedGroup(group, await domainRegistry(store), origin, user.role === "admin") });
     }),
     create: handle(async (store, origin, _, body) => {
       const create = async () => respond({ group: await createGroup(store, body, origin) }, 201);
       // An ordinary create only publishes a new root via an atomic create-if-absent.
       // Converting an existing root moves data across keys and needs the route lock.
       return body.upgradeRoot ? withRouteLocks(store, [body.name], create) : create();
+    }),
+  };
+}
+
+export function groupItem(authorise, respond) {
+  const handle = groupGuard(authorise, respond);
+  return {
+    get: handle(async (store, origin, name, _body, user) => {
+      const group = await requireGroup(store, name);
+      return respond({ group: publishedGroup(group, await domainRegistry(store), origin, user.role === "admin") });
     }),
     update: handle(async (store, origin, name, body, user) => withRouteLocks(store, [name], async () =>
       respond({ group: publishedGroup(await updateGroup(store, name, body, origin), await domainRegistry(store), origin, user.role === "admin") }))),

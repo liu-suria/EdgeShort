@@ -122,10 +122,8 @@ export async function deleteLink(store, code, ctx = {}) {
   await invalidate(code, ctx.origin);
 }
 
-// Builds the five link handlers for a given auth guard and response helper, so
-// the admin API and the public API share one implementation.
-export function linkHandlers(authorise, respond, { includeGroups = false } = {}) {
-  const guarded = (fallback, run) => async (context) => {
+function linkGuard(authorise, respond) {
+  return (fallback, run) => async (context) => {
     const auth = await authorise(context);
     if (auth.response) return auth.response;
     try {
@@ -137,6 +135,11 @@ export function linkHandlers(authorise, respond, { includeGroups = false } = {})
       return errorResponse(error, respond, fallback);
     }
   };
+}
+
+// Separate collection and item entry points so Makers can omit unused operations.
+export function linkCollection(authorise, respond, { includeGroups = false } = {}) {
+  const guarded = linkGuard(authorise, respond);
   return {
     list: guarded("Unable to load links", async (context, store, ctx) => (
       respond(await listLinks(store, ctx.params, ctx.origin, { includeGroups, user: ctx.user }))
@@ -147,6 +150,12 @@ export function linkHandlers(authorise, respond, { includeGroups = false } = {})
       return withRouteLocks(store, [body.group || normaliseCode(body.code)], async () =>
         respond(await createLink(store, body, ctx), 201));
     }),
+  };
+}
+
+export function linkItem(authorise, respond) {
+  const guarded = linkGuard(authorise, respond);
+  return {
     get: guarded("Unable to load link", async (context, store, ctx) => respond(await getLink(store, routeLinkPath(context.params), ctx.origin))),
     update: guarded("Unable to update link", async (context, store, ctx) => {
       const path = routeLinkPath(context.params);
