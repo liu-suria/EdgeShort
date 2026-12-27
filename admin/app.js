@@ -3,6 +3,7 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
 (() => {
   const translations = {
     zh: {
+      listFailed: "链接加载失败", retry: "重试", partialPage: "本页没有匹配项，请继续翻页。", lastPage: "本页没有更多结果。",
       pairTitle:"设备配对",pairHelp:"让 Agent 在本机运行连接器，再输入它显示的 8 位配对码。",pairCode:"配对码",inspectPair:"查看申请",allowPair:"允许连接",denyPair:"拒绝",setupConnector:"首次使用本地连接器",downloadConnector:"下载 macOS 连接器（Node.js 20+）",connectorHelp:"将文件保存在固定目录，在该目录执行以下命令。第一条等待你批准，第二条将连接器添加到 Codex。",manualKey:"手动 API Key 接入",pairAllowed:"已允许，连接器将自动领取凭据。",pairDenied:"已拒绝连接。",adminScope:"站点管理员权限（所有分组及根路径）",memberScope:"授权分组",noScope:"无",disconnect:"断开设备",device:"设备",until:"有效至",pairInvalid:"配对码无效或已过期",decided:"该申请已经处理",limited:"尝试过于频繁，请稍后再试",
       endpointTitle: "MCP 地址", connectionHelp: "在 Agent 中选择 Streamable HTTP，用下方生成的 API Key 作为 Bearer 凭据。", testPromptLabel: "测试指令", testPrompt: "列出我能管理的分组。", developerDocs: "开发者文档", textCopied: "已复制", agentAuth: "终端示例从 EDGESHORT_KEY 环境变量读取 API Key。", guideLink: "接口文档与 Python 示例", agentNotes: "给 Agent 的接入说明", curlList: "curl · 查看分组", curlCreate: "curl · 创建短链", mcpCall: "MCP · 发现并调用工具", exampleCopied: "示例已复制",
       pageLinks: "本页链接", pageVisits: "本页访问", prevPage: "上一页", nextPage: "下一页", pageNumber: "第 {n} 页",
@@ -18,6 +19,7 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
       sessionMissing: "密码验证成功，但浏览器没有保存登录状态。请允许此网站使用 Cookie 后重试。", sessionUnknown: "无法确认登录状态，请刷新页面后重试。", invalidUrl: "请输入有效的 http:// 或 https:// 目标链接", serverError: "服务器错误（{status}）。请检查最新的 Edge Function 部署和项目密钥。", requestFailed: "请求失败（{status}）",
     },
     en: {
+      listFailed: "Could not load links", retry: "Retry", partialPage: "No matches on this page. Continue to the next page.", lastPage: "No more results on this page.",
       pairTitle:"Device pairing",pairHelp:"Run the connector locally, then enter the eight-character code it displays.",pairCode:"Pairing code",inspectPair:"Review request",allowPair:"Allow connection",denyPair:"Deny",setupConnector:"Set up the local connector",downloadConnector:"Download macOS connector (Node.js 20+)",connectorHelp:"Save the file in a permanent directory and run these commands there. Approve the first command, then register the connector with Codex.",manualKey:"Manual API key connection",pairAllowed:"Approved. The connector will collect its credential.",pairDenied:"Connection denied.",adminScope:"Site administrator (all groups and root links)",memberScope:"Assigned groups",noScope:"None",disconnect:"Disconnect device",device:"Device",until:"Expires",pairInvalid:"Invalid or expired pairing code",decided:"Request already decided",limited:"Too many attempts; try again later",
       endpointTitle: "MCP endpoint", connectionHelp: "Select Streamable HTTP in your agent and use an API key from below as its Bearer credential.", testPromptLabel: "Test prompt", testPrompt: "List the groups I can manage.", developerDocs: "Developer documentation", textCopied: "Copied", agentAuth: "Shell examples read the API key from EDGESHORT_KEY.", guideLink: "API guide and Python examples", agentNotes: "Agent instructions", curlList: "curl · List groups", curlCreate: "curl · Create a link", mcpCall: "MCP · Discover and call tools", exampleCopied: "Example copied",
       pageLinks: "Links on page", pageVisits: "Visits on page", prevPage: "Previous", nextPage: "Next", pageNumber: "Page {n}",
@@ -84,7 +86,15 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     }
     return data;
   }
-  function setLoading(loading) { el.loading.hidden = !loading; if (loading) { el.empty.hidden = true; el.noMatch.hidden = true; el.tableWrap.hidden = true; } }
+  function setLoading(loading) {
+    el.loading.hidden = !loading;
+    if (loading) {
+      el.empty.hidden = el.noMatch.hidden = el.tableWrap.hidden = true;
+      $("#list-error").hidden = $("#partial-page").hidden = $("#list-pager").hidden = true;
+    }
+  }
+  $("#retry-links").addEventListener("click", () => loadLinks());
+  let listFailed = false;
   let pageHistory = [""], nextCursor = null, listRequest = 0, displayedQuery = null;
   const pageKey = () => JSON.stringify([state.groupFilter, el.search.value.trim(), pageHistory.at(-1)]);
   function completePage() { return displayedQuery === pageKey() && pageHistory.length === 1 && !nextCursor; }
@@ -108,6 +118,13 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
   }
   function renderLinks() {
     const links = state.links;
+    $("#list-error").hidden = !listFailed;
+    $("#partial-page").hidden = true;
+    if (listFailed) {
+      el.empty.hidden = el.noMatch.hidden = el.tableWrap.hidden = $("#list-pager").hidden = true;
+      el.totalLinks.textContent = el.totalVisits.textContent = el.linksSummary.textContent = "—";
+      return;
+    }
     $("#list-pager").hidden = pageHistory.length === 1 && !nextCursor;
     $("#prev-page").disabled = pageHistory.length === 1;
     $("#next-page").disabled = !nextCursor;
@@ -115,9 +132,12 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     el.totalLinks.textContent = formatNumber(links.length);
     el.totalVisits.textContent = formatNumber(links.reduce((sum, link) => sum + (Number(link.visits) || 0), 0));
     el.linksSummary.textContent = links.length === 1 ? t("oneLink") : t("linkCount", { count: formatNumber(links.length) });
-    const searching = Boolean(el.search.value.trim() || pageHistory.length > 1 || nextCursor);
+    const partial = pageHistory.length > 1 || Boolean(nextCursor);
+    $("#partial-page").hidden = links.length !== 0 || !partial;
+    $("#partial-page h3").textContent = t(nextCursor ? "partialPage" : "lastPage");
+    const searching = Boolean(el.search.value.trim() || partial);
     el.empty.hidden = links.length !== 0 || searching;
-    el.noMatch.hidden = links.length !== 0 || !searching;
+    el.noMatch.hidden = links.length !== 0 || !searching || partial;
     el.tableWrap.hidden = links.length === 0;
     el.table.innerHTML = links.map((link) => {
       const group = state.groups.find(item => item.name === link.group);
@@ -132,6 +152,7 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     }).join("");
   }
   function displayPage(data) {
+    listFailed = false;
     nextCursor = data.nextCursor; displayedQuery = pageKey();
     state.links = data.links; state.groups = data.groups;
     renderGroups(); renderLinks();
@@ -153,14 +174,14 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
       if (state.user !== user || seq !== listRequest) return;
       if (error.status === 401) return showLogin();
       showToast(error.message);
-      displayedQuery = null; state.links = []; state.groups = []; renderGroups(); renderLinks();
+      displayedQuery = null; listFailed = true; renderLinks();
     } finally { if (state.user === user && seq === listRequest) setLoading(false); }
   }
   function clearPrivateView() {
     clearTimeout(state.searchTimer);
     document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
     state.links = []; state.groups = []; state.apiKeys = []; state.accounts = [];
-    displayedQuery = null; listRequest++; resetPages(); state.editing = null; state.groupFilter = "*";
+    listFailed = false; displayedQuery = null; listRequest++; resetPages(); state.editing = null; state.groupFilter = "*";
     el.apiKeysList.replaceChildren();
     $("#managed-user").replaceChildren(); $("#account-groups").replaceChildren(); $("#users-form").reset();
     el.search.value = ""; el.linkForm.reset(); renderGroups(); renderLinks();
@@ -392,7 +413,17 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
   async function deleteLink(code) {
     const link = state.links.find((item) => item.path === code);
     if (!link || !window.confirm(t("deleteConfirm", { code }))) return;
-    try { await request(`/api/links/${code.split("/").map(encodeURIComponent).join("/")}`, { method: "DELETE" }); resetPages(); await loadLinks(); showToast(t("deleted")); } catch (error) { showToast(error.message); }
+    try {
+      await request(`/api/links/${code.split("/").map(encodeURIComponent).join("/")}`, { method: "DELETE" });
+      if (completePage()) {
+        listRequest++; setLoading(false);
+        state.links = state.links.filter(item => item.path !== code);
+        renderLinks();
+      } else {
+        resetPages(); await loadLinks();
+      }
+      showToast(t("deleted"));
+    } catch (error) { showToast(error.message); }
   }
   function renderGroups() {
     const options = state.groups.map(group => new Option(group.name, group.name));
@@ -548,7 +579,7 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
         if (!confirm(t("confirmUpgrade", { name }) + "\n" + error.details.url)) return;
         data = await create({ name, upgradeRoot: true, expectedRoot: error.details });
       }
-      listRequest++; resetPages();
+      listFailed = false; listRequest++; resetPages();
       state.groups = [...state.groups.filter(group => group.name !== name), data.group].sort((a,b) => a.name.localeCompare(b.name));
       state.groupFilter = name; state.links = []; el.search.value = ""; displayedQuery = pageKey();
       $("#group-dialog").close(); renderGroups(); renderLinks(); setLoading(false);

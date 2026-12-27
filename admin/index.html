@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <link rel="preload" href="/api/auth/session?dashboard=1" as="fetch" crossorigin="use-credentials">
     <link rel="modulepreload" href="/link-query.js">
-    <link rel="stylesheet" href="/admin/style.css?v=20261226-forms">
+    <link rel="stylesheet" href="/admin/style.css?v=20261227-health">
   </head>
   <body>
     <div class="app-shell">
@@ -82,6 +82,8 @@
               <span data-i18n="groupEntry">组入口</span><div id="group-addresses"></div>
             </div>
             <div class="loading-state" id="loading-state"><span class="spinner" aria-hidden="true"></span> <span data-i18n="loadingLinks">正在加载链接</span></div>
+            <div class="empty-state" id="list-error" role="alert" hidden><h3 data-i18n="listFailed">链接加载失败</h3><button class="button button-quiet" id="retry-links" type="button" data-i18n="retry">重试</button></div>
+            <div class="empty-state" id="partial-page" role="status" hidden><h3 data-i18n="partialPage">本页没有匹配项，请继续翻页。</h3></div>
             <div class="empty-state" id="empty-state" hidden><div class="empty-icon">↗</div><h3 data-i18n="noLinks">还没有链接</h3><p data-i18n="noLinksDescription">新建第一条短链接，它会显示在这里。</p><button class="button button-primary" type="button" data-new-link data-i18n="newLink">新建链接</button></div>
             <div class="empty-state" id="no-match" hidden><h3 data-i18n="noMatches">没有匹配的链接</h3><p data-i18n="noMatchesDescription">换个关键词试试。</p></div>
             <div class="table-wrap" id="table-wrap" hidden>
@@ -201,6 +203,6 @@
     </dialog>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script type="module" src="/admin/app.js?v=20261226-forms"></script>
+    <script type="module" src="/admin/app.js?v=20261227-health"></script>
   </body>
 </html>
