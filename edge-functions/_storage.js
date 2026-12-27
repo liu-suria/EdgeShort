@@ -1,4 +1,5 @@
 import { MEMBER_SEPARATOR, pathFile } from "../link-query.js";
+import { listedJSON } from "./_listed-json.js";
 import { writeIfNew } from "./_blob.js";
 import { shardPrefix } from "./_visit-shards.js";
 import { getStore } from "@edgeone/pages-blob";
@@ -69,7 +70,7 @@ export async function readMappingPage(store, group, limit, cursor) {
   const prefix = linkPrefix + (group ? group + MEMBER_SEPARATOR : "");
   const page = await store.list({ prefix, limit, cursor: cursor || undefined, paginate: false, consistency: "strong" });
   const keys = page.blobs.filter(item => group !== "" || !item.key.includes(MEMBER_SEPARATOR));
-  const rows = await mapLimit(keys, READ_CONCURRENCY, item => store.get(item.key, { type: "json", consistency: "strong" }));
+  const rows = await mapLimit(keys, READ_CONCURRENCY, item => listedJSON(store, item));
   return { rows, examined: page.blobs.length, cursor: page.cursor };
 }
 
@@ -128,12 +129,12 @@ function combineCounts(left, right) {
 async function loadShardTotals(store, records, concurrency = READ_CONCURRENCY) {
   const ids = [...new Set(records.filter(row => row?.url).map(linkId))];
   const batches = await mapLimit(ids, concurrency, async id => {
-    const keys = await listKeys(store, shardPrefix(id));
-    return keys.map(key => ({ id, key }));
+    const { blobs = [] } = await store.list({ prefix: shardPrefix(id), consistency: "strong" });
+    return blobs.map(blob => ({ id, blob }));
   });
   const totals = new Map();
-  await mapLimit(batches.flat(), concurrency, async ({ id, key }) => {
-    const shard = await store.get(key, { type: "json", consistency: "strong" });
+  await mapLimit(batches.flat(), concurrency, async ({ id, blob }) => {
+    const shard = await listedJSON(store, blob);
     totals.set(id, combineCounts(totals.get(id), shard));
   });
   return totals;

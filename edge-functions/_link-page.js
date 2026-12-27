@@ -47,7 +47,9 @@ export async function listLinks(store, params, origin = "", { includeGroups = fa
   async function readMappings() {
     while (i < scopes.length && (exact || (records.length < limit && examined < budget))) {
       const name = scopes[i];
-      const size = exact ? 100 : Math.min(64, limit - records.length, budget - examined);
+      // Exact totals must exhaust the scope. Fill a native Blob page, while
+      // cursor requests must stop at a resumable SDK boundary.
+      const size = exact ? 1000 : Math.min(64, limit - records.length, budget - examined);
       const page = await readMappingPage(store, name, size, marker);
       examined += page.examined;
       for (const record of page.rows) {
@@ -62,9 +64,16 @@ export async function listLinks(store, params, origin = "", { includeGroups = fa
       } else { i++; marker = ""; }
     }
   }
-  const [, groupRows] = await Promise.all([readMappings(), includeGroups ? listGroups(store, allowedGroups) : []]);
-  const needsDomains = groupRows.length > 0 || records.some(record => record.code.includes("/"));
-  const [domains, hydrated] = await Promise.all([needsDomains ? domainRegistry(store) : [], withVisitCounts(store, records)]);
+  // Only counters depend on the selected page. Start them while a large
+  // group directory is still loading, and overlap the registry read as well.
+  const mappings = readMappings();
+  const directory = includeGroups ? listGroups(store, allowedGroups) : [];
+  const [hydrated, groupRows, domains] = await Promise.all([
+    mappings.then(() => withVisitCounts(store, records)),
+    directory,
+    Promise.all([mappings, directory]).then(([, rows]) =>
+      rows.length || records.some(record => record.code.includes("/")) ? domainRegistry(store) : []),
+  ]);
   const links = hydrated.map(record => publishedLink(record, domains, origin));
   const groups = includeGroups ? groupRows.map(row =>
     publishedGroup(row, domains, origin, allowedGroups === undefined)) : undefined;
