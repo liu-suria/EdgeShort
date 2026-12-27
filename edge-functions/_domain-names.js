@@ -1,6 +1,14 @@
 // These hosts serve the shared homepage, admin and API. Keep this allowlist explicit.
+const primary = "vyu.cc";
+const alias = "667989.xyz";
+const platformHosts = new Set([primary, alias, "127.0.0.1", "localhost"]);
+
+export function platformOrigin(origin) {
+  return origin === "https://" + alias ? "https://" + primary : origin;
+}
+
 export function isPlatformHost(hostname) {
-  return ["vyu.cc", "667989.xyz", "127.0.0.1", "localhost"].includes(hostname.toLowerCase());
+  return platformHosts.has(hostname.toLowerCase());
 }
 
 export function isPlatformRequest(request) {
@@ -19,10 +27,10 @@ export function normalizeDomain(input, local = false) {
   return name;
 }
 
-export function primaryOrigin(hostname, platformOrigin) {
+export function brandOrigin(hostname, origin) {
   if (!hostname) return null;
-  if (hostname.endsWith(".localhost") && platformOrigin) {
-    const platform = new URL(platformOrigin);
+  if (hostname.endsWith(".localhost") && origin) {
+    const platform = new URL(origin);
     if (platform.hostname === "127.0.0.1" && platform.protocol === "http:") return "http://" + hostname + ":" + platform.port;
   }
   return "https://" + hostname;

@@ -1,39 +1,13 @@
 import { withLocks } from "./_blob.js";
 import { isBrandRoute } from "./_destinations.js";
-import { getLinkStore, getRecord, hasLinkMatching } from "./_storage.js";
+import { domainRegistry, domainRegistryKey, getLinkStore, getRecord, hasLinkMatching } from "./_storage.js";
 import { requireAdmin, requireAuth } from "./_accounts.js";
-import { errorResponse, HttpError, isGroupName, json, makeRecordId, readJson } from "./_lib.js";
-import { normalizeDomain, primaryOrigin } from "./_domain-names.js";
+import { errorResponse, HttpError, json, makeRecordId, readJson } from "./_lib.js";
+import { isGroupName } from "./_link-model.js";
+import { groupDomain } from "./_publication.js";
+import { normalizeDomain } from "./_domain-names.js";
 
-const indexKey = "domains/registry.json";
 const lockKey = "domains/write-lock.json";
-export async function domainRegistry(store) {
-  return await store.get(indexKey, { type: "json", consistency: "strong" }) ?? [];
-}
-
-export function groupDomain(rows, name) {
-  return {
-    active: rows.find(row => row.group === name && row.status === "active") ?? null,
-    pending: rows.find(row => row.group === name && row.status === "pending") ?? null,
-  };
-}
-
-function withBrand(resource, hostname, origin, suffix) {
-  const branded = primaryOrigin(hostname, origin);
-  if (!branded) return resource;
-  const brandUrl = branded + "/" + suffix;
-  return { ...resource, brandUrl, shortUrl: brandUrl };
-}
-
-export function publishedGroup(group, rows, origin, admin = false) {
-  const domain = groupDomain(rows, group.name);
-  const published = withBrand(group, domain.active?.hostname, origin, "");
-  return admin ? { ...published, domain } : published;
-}
-
-export function publishedLink(link, rows, origin) {
-  return withBrand(link, groupDomain(rows, link.group).active?.hostname, origin, link.code);
-}
 
 async function validateActivation(store, hostname) {
   if (await hasLinkMatching(store, link => isBrandRoute(new URL(link.url), hostname))) {
@@ -69,7 +43,7 @@ export async function changeDomain(store, group, body, user, origin) {
         subject.status = "active";
       } else rows = rows.filter(row => row !== subject);
     }
-    await store.setJSON(indexKey, rows);
+    await store.setJSON(domainRegistryKey, rows);
     return groupDomain(rows, group);
   });
 }

@@ -1,4 +1,4 @@
-import { isCodeShape, isGroupName } from "./_lib.js";
+import { routeLinkPath } from "./_link-model.js";
 
 // Makers' documented [[member]] route covers the multi-segment suffix.
 export function memberRoute(handler, prefix, respond) {
@@ -9,7 +9,7 @@ export function memberRoute(handler, prefix, respond) {
       const decoded = parts.map(decodeURIComponent);
       const code = decoded[decoded.length - 1];
       const group = decoded.length === 2 ? decoded[0] : undefined;
-      if (path.startsWith(prefix) && decoded.length <= 2 && isCodeShape(code) && (group === undefined || isGroupName(group))) {
+      if (path.startsWith(prefix) && decoded.length <= 2 && routeLinkPath({ group, code })) {
         return handler({ ...context, params: { group, code } });
       }
     } catch { /* malformed percent encoding */ }

@@ -1,24 +1,23 @@
 import { listLinks } from "./_link-page.js";
-export { listLinks };
 import { isBrandRoute, isPlatformRoute } from "./_destinations.js";
 import { visitId } from "./_visit-shards.js";
-import { domainRegistry, publishedLink } from "./_domains.js";
+import { publishedLink } from "./_publication.js";
 import { requireGroupAccess } from "./_accounts.js";
+import { HttpError, errorResponse, makeRecordId, readJson } from "./_lib.js";
 import {
-  HttpError, errorResponse, makeCode, makeRecordId, normaliseCode, normaliseExpiry, normaliseTitle, normaliseUrl,
-  isGroupName, linkPath, publicRecord, readJson, routeLinkPath, splitLinkPath,
-} from "./_lib.js";
+  isGroupName, linkPath, makeCode, MAX_EXPIRY_DAYS, normaliseCode, normaliseExpiry, normaliseTitle, normaliseUrl,
+  routeLinkPath, splitLinkPath,
+} from "./_link-model.js";
 import {
-  getLinkStore, getRecord, getVisitInfo, getVisits, recordKey, saveNewRecord, saveRecord, setVisits, visitsKey,
+  domainRegistry, getLinkStore, getRecord, getVisits, recordKey, saveNewRecord, saveRecord, setVisits, visitsKey, withVisitCount,
 } from "./_storage.js";
 import { invalidate } from "./_redirect.js";
-
 import { withRouteLocks } from "./_route-lock.js";
 
 const BAD_URL = "Enter a valid http:// or https:// destination URL";
 const BAD_CODE = "Short code must be 1–16 letters, numbers, hyphens, or underscores, and cannot be reserved";
 const SELF_LINK = "The destination cannot be a short link on this site (it would redirect in a loop)";
-const BAD_EXPIRY = "Expiration must be a future date/time or a whole number of days from 1 to 36500";
+const BAD_EXPIRY = `Expiration must be a future date/time or a whole number of days from 1 to ${MAX_EXPIRY_DAYS}`;
 
 function assertNotSelfLink(domains, url, host) {
   const target = new URL(url);
@@ -28,16 +27,11 @@ function assertNotSelfLink(domains, url, host) {
   }
 }
 
-function linkResult(record, domains, origin) {
-  const link = publicRecord(record, origin);
-  return { link: link.group ? publishedLink(link, domains, origin) : link };
-}
-
 export async function getLink(store, code, origin = "") {
   const record = await getRecord(store, code);
   if (!record?.url) throw new HttpError(404, "Link not found");
-  const [visits, domains] = await Promise.all([getVisitInfo(store, record), record.code.includes("/") ? domainRegistry(store) : []]);
-  return linkResult({ ...record, visits: (Number(record.visits) || 0) + visits.count, lastVisitAt: visits.at }, domains, origin);
+  const [hydrated, domains] = await Promise.all([withVisitCount(store, record), record.code.includes("/") ? domainRegistry(store) : []]);
+  return { link: publishedLink(hydrated, domains, origin) };
 }
 
 async function selectedGroup(store, group) {
@@ -59,20 +53,15 @@ export async function createLink(store, body, ctx = {}) {
   const requested = body.code ? normaliseCode(body.code) : null;
   if (body.code && !requested) throw new HttpError(422, BAD_CODE);
   const now = new Date().toISOString();
-  const clearStaleCounter = (code) => store.delete(visitsKey(code)).catch(() => {});
-  const build = (code) => ({ id: makeRecordId(), code: linkPath(group, code), url, title: normaliseTitle(body.title), expiresAt, createdAt: now, updatedAt: now });
-  if (requested) {
-    const link = build(requested);
-    if (!(await saveNewRecord(store, link))) throw new HttpError(409, "That short code is already in use");
-    await Promise.all([clearStaleCounter(link.code), invalidate(link.code, ctx.origin)]);
-    return linkResult({ ...link, visits: 0 }, domains, ctx.origin);
-  }
   for (let attempt = 0; attempt < 8; attempt += 1) {
-    const link = build(makeCode());
-    if (await saveNewRecord(store, link)) {
-      await Promise.all([clearStaleCounter(link.code), invalidate(link.code, ctx.origin)]);
-      return linkResult({ ...link, visits: 0 }, domains, ctx.origin);
+    const code = linkPath(group, requested || makeCode());
+    const link = { id: makeRecordId(), code, url, title: normaliseTitle(body.title), expiresAt, createdAt: now, updatedAt: now };
+    if (!await saveNewRecord(store, link)) {
+      if (requested) throw new HttpError(409, "That short code is already in use");
+      continue;
     }
+    await Promise.all([store.delete(visitsKey(code)).catch(() => {}), invalidate(code, ctx.origin)]);
+    return { link: publishedLink(link, domains, ctx.origin) };
   }
   throw new HttpError(503, "Could not allocate a short code. Please try again.");
 }
@@ -100,14 +89,13 @@ export async function updateLink(store, code, body, ctx = {}) {
   if (nextCode === existing.code) {
     // Hold the mutation lock until the write settles, even if the independent
     // counter read fails first. An acknowledged write must invalidate its cache.
-    const [write, counts] = await Promise.allSettled([saveRecord(store, link), getVisitInfo(store, link)]);
+    const [write, counts] = await Promise.allSettled([saveRecord(store, link), withVisitCount(store, link)]);
     if (write.status === "rejected") throw write.reason;
     if (url !== existing.url || expiresAt !== (existing.expiresAt || null)) {
       await Promise.all([invalidate(nextCode, ctx.origin), group && invalidate(group, ctx.origin)]);
     }
     if (counts.status === "rejected") throw counts.reason;
-    const visits = counts.value;
-    return linkResult({ ...link, visits: (Number(link.visits) || 0) + visits.count, lastVisitAt: visits.at }, domains, ctx.origin);
+    return { link: publishedLink(counts.value, domains, ctx.origin) };
   }
   // Blob keys are based on the short code. Create the new key first so a
   // failed rename never removes the existing short link, then carry the
@@ -122,10 +110,10 @@ export async function updateLink(store, code, body, ctx = {}) {
   await store.delete(recordKey(existing.code));
   await store.delete(visitsKey(existing.code));
   await invalidate(existing.code, ctx.origin);
-  const [visits] = await Promise.all([
-    getVisitInfo(store, link), invalidate(nextCode, ctx.origin), group && invalidate(group, ctx.origin),
+  const [hydrated] = await Promise.all([
+    withVisitCount(store, link), invalidate(nextCode, ctx.origin), group && invalidate(group, ctx.origin),
   ]);
-  return linkResult({ ...link, visits: (Number(link.visits) || 0) + visits.count, lastVisitAt: visits.at }, domains, ctx.origin);
+  return { link: publishedLink(hydrated, domains, ctx.origin) };
 }
 
 async function guardDefault(store, path) {
@@ -147,7 +135,7 @@ export async function deleteLink(store, code, ctx = {}) {
 
 // Builds the five link handlers for a given auth guard and response helper, so
 // the admin API and the public API share one implementation.
-export function linkHandlers(authorise, respond, { defaultLimit = Infinity, includeGroups = false } = {}) {
+export function linkHandlers(authorise, respond, { includeGroups = false } = {}) {
   const guarded = (fallback, run) => async (context) => {
     const auth = await authorise(context);
     if (auth.response) return auth.response;
@@ -162,7 +150,7 @@ export function linkHandlers(authorise, respond, { defaultLimit = Infinity, incl
   };
   return {
     list: guarded("Unable to load links", async (context, store, ctx) => (
-      respond(await listLinks(store, ctx.params, ctx.origin, defaultLimit, includeGroups, ctx.user.role === "admin" ? undefined : ctx.user.groups))
+      respond(await listLinks(store, ctx.params, ctx.origin, { includeGroups, user: ctx.user }))
     )),
     create: guarded("Unable to create link", async (context, store, ctx) => {
       const body = await readJson(context.request);

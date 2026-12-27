@@ -1,7 +1,7 @@
 import { writeIfNew } from "./_blob.js";
 import { visitId, shardPrefix } from "./_visit-shards.js";
 import { getStore } from "@edgeone/pages-blob";
-import { isLinkPath } from "./_lib.js";
+import { isLinkPath } from "./_link-model.js";
 
 const STORE_NAME = "edgeshort-links";
 const READ_CONCURRENCY = 25;
@@ -37,6 +37,12 @@ export const userKey = name => userPrefix + name + ".json";
 const apiKeyKey = id => apiKeyPrefix + id + ".json";
 export const usageKey = (id) => `api-key-usage/${id}.json`;
 export const rateKey = (id) => `ratelimit/${id}.json`;
+
+export const domainRegistryKey = "domains/registry.json";
+
+export async function domainRegistry(store) {
+  return await store.get(domainRegistryKey, { type: "json", consistency: "strong" }) ?? [];
+}
 
 const asObject = (value) => (value && typeof value === "object" ? value : null);
 
@@ -126,9 +132,13 @@ async function loadShardTotals(store, records, concurrency = READ_CONCURRENCY) {
   return totals;
 }
 
-export async function getVisitInfo(store, record) {
+function mergeVisits(record, counter) {
+  return { ...record, visits: (Number(record.visits) || 0) + counter.count, lastVisitAt: counter.at };
+}
+
+export async function withVisitCount(store, record) {
   const [legacy, shards] = await Promise.all([legacyCounter(store, record.code), loadShardTotals(store, [record])]);
-  return combineCounts(legacy, shards.get(visitId(record)));
+  return mergeVisits(record, combineCounts(legacy, shards.get(visitId(record))));
 }
 
 export async function withVisitCounts(store, records) {
@@ -139,7 +149,7 @@ export async function withVisitCounts(store, records) {
   ]);
   return records.map((record, index) => {
     const counter = combineCounts(bases[index], shards.get(visitId(record)));
-    return { ...record, visits: (Number(record.visits) || 0) + counter.count, lastVisitAt: counter.at };
+    return mergeVisits(record, counter);
   });
 }
 

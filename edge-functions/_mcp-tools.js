@@ -1,3 +1,5 @@
+import { MAX_LIMIT, MAX_OFFSET } from "./_link-page.js";
+import { MAX_EXPIRY_DAYS } from "./_link-model.js";
 import { groupHandlers } from "./_groups.js";
 import { linkHandlers } from "./_links.js";
 import { isObject, json } from "./_lib.js";
@@ -6,14 +8,14 @@ const group = { type: "string", description: "Group name. Only an administrator 
 const code = { type: "string", description: "A single short code, without a slash.", minLength: 1 };
 const url = { type: "string", description: "HTTP or HTTPS destination URL." };
 const title = { type: "string", description: "Link remark." };
-const expiresAt = { type: ["string", "integer", "null"], description: "Future ISO timestamp, days from now (1–36500), or null for a permanent link." };
+const expiresAt = { type: ["string", "integer", "null"], description: `Future ISO timestamp, days from now (1–${MAX_EXPIRY_DAYS}), or null for a permanent link.` };
 const schema = (properties, required = []) => ({ type: "object", properties, required, additionalProperties: false });
 
 export const tools = [
   { name: "list_groups", description: "List accessible groups, branded entry URLs and current defaults.", inputSchema: schema({}) },
   { name: "list_links", description: "Search accessible links, destinations, expiration and visit counts.", inputSchema: schema({
     group, cursor: { type: "string", description: "nextCursor returned by the previous page of this query" }, q: { type: "string" }, status: { type: "string", enum: ["active", "expired"] },
-    limit: { type: "integer", minimum: 1, maximum: 500 }, offset: { type: "integer", minimum: 0, maximum: 1000000 },
+    limit: { type: "integer", minimum: 1, maximum: MAX_LIMIT }, offset: { type: "integer", minimum: 0, maximum: MAX_OFFSET },
   }) },
   { name: "create_link", description: "Create a short link and return its published shortUrl. Omit code to generate one.", inputSchema: schema({ group, url, code, title, expiresAt }, ["group", "url"]) },
   { name: "update_link", description: "Change the destination, remark or expiry of an existing link. Omitted fields are preserved.", inputSchema: schema({ group, code, url, title, expiresAt }, ["group", "code"]) },
@@ -40,7 +42,7 @@ export async function callTool(context, identity, name, args) {
   // The identity is valid only for this POST. REST handlers enforce the same group
   // checks, write locks, cache invalidation, and published-URL logic as the UI.
   const authorised = async () => identity;
-  const links = linkHandlers(authorised, json, { defaultLimit: 100 });
+  const links = linkHandlers(authorised, json);
   const groups = groupHandlers(authorised, json);
   const endpoint = new URL(context.request.url);
   function invoke(handler, method, params = {}, body, query = "") {

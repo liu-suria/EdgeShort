@@ -1,5 +1,5 @@
 import { isPlatformHost } from "./_domain-names.js";
-import { isCodeShape, isLinkPath } from "./_lib.js";
+import { isCodeShape, isLinkPath } from "./_link-model.js";
 
 function hostname(url) {
   return url.hostname.toLowerCase().replace(/\.$/, "");

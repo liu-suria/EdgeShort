@@ -1,8 +1,9 @@
 import { visitId } from "./_visit-shards.js";
-import { domainRegistry, publishedGroup } from "./_domains.js";
+import { publishedGroup } from "./_publication.js";
 import { requireAdmin, requireGroupAccess } from "./_accounts.js";
-import { errorResponse, HttpError, isCodeShape, isGroupName, linkPath, makeRecordId, normaliseExpiry, publicGroup, readJson } from "./_lib.js";
-import { getLinkStore, getRecord, getVisits, groupIndexKey, listGroups, saveRecord, saveNewRecord, setVisits } from "./_storage.js";
+import { isCodeShape, isExpired, isGroupName, linkPath, MAX_EXPIRY_DAYS, normaliseExpiry } from "./_link-model.js";
+import { errorResponse, HttpError, makeRecordId, readJson } from "./_lib.js";
+import { domainRegistry, getLinkStore, getRecord, getVisits, groupIndexKey, listGroups, saveRecord, saveNewRecord, setVisits } from "./_storage.js";
 import { invalidate } from "./_redirect.js";
 import { withRouteLocks } from "./_route-lock.js";
 
@@ -17,7 +18,7 @@ export async function createGroup(store, body, origin) {
   if (!isGroupName(name) || typeof upgradeRoot !== "boolean") throw new HttpError(422, "Invalid group name or upgradeRoot flag");
   const current = await getRecord(store, name);
   if (current?.kind === "group") {
-    if (upgradeRoot && current.upgradedFrom) return publicGroup(current, origin);
+    if (upgradeRoot && current.upgradedFrom) return publishedGroup(current, [], origin);
     throw new HttpError(409, "Group already exists");
   }
   if (current && !upgradeRoot) throw new HttpError(409, "Root short link already uses this path", {
@@ -43,7 +44,7 @@ export async function createGroup(store, body, origin) {
     throw new HttpError(409, "Path already in use");
   }
   await invalidate(name, origin);
-  return publicGroup(group, origin);
+  return publishedGroup(group, [], origin);
 }
 
 async function updateGroup(store, name, body, origin) {
@@ -55,18 +56,18 @@ async function updateGroup(store, name, body, origin) {
     if (defaultCode !== null && !isCodeShape(defaultCode)) throw new HttpError(422, "Supply a member code or null");
     const member = defaultCode && await getRecord(store, linkPath(name, defaultCode));
     if (defaultCode && !member?.url) throw new HttpError(422, "Default must be a member of this group");
-    if (member?.expiresAt && Date.parse(member.expiresAt) <= Date.now()) throw new HttpError(422, "Default member has expired");
+    if (isExpired(member)) throw new HttpError(422, "Default member has expired");
     group.defaultCode = defaultCode;
     group.defaultId = member?.id ?? null;
   }
   await saveRecord(store, group);
   await invalidate(name, origin);
-  return publicGroup(group, origin);
+  return group;
 }
 
 function groupExpiry(input) {
   const expiry = normaliseExpiry(input);
-  if (expiry === undefined) throw new HttpError(422, "Supply a future timestamp, 1–36500 days, or null");
+  if (expiry === undefined) throw new HttpError(422, `Supply a future timestamp, 1–${MAX_EXPIRY_DAYS} days, or null`);
   return expiry;
 }
 
@@ -88,10 +89,10 @@ export function groupHandlers(authorise, respond) {
   return {
     list: handle(async (store, origin, _name, _body, user) => {
       const [groups, domains] = await Promise.all([listGroups(store, user.role === "admin" ? undefined : user.groups), domainRegistry(store)]);
-      return respond({ groups: groups.map(row => publishedGroup(publicGroup(row, origin), domains, origin, user.role === "admin")) });
+      return respond({ groups: groups.map(row => publishedGroup(row, domains, origin, user.role === "admin")) });
     }),
     get: handle(async (store, origin, name, _body, user) => {
-      const group = publicGroup(await requireGroup(store, name), origin);
+      const group = await requireGroup(store, name);
       return respond({ group: publishedGroup(group, await domainRegistry(store), origin, user.role === "admin") });
     }),
     create: handle(async (store, origin, _, body) => {

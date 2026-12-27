@@ -1,6 +1,11 @@
-import { HttpError, hashSecret, publicGroup, publicRecord } from "./_lib.js";
-import { withVisitCounts, listGroups, readMappingPage } from "./_storage.js";
-import { domainRegistry, publishedGroup, publishedLink } from "./_domains.js";
+import { HttpError, hashSecret } from "./_lib.js";
+import { isExpired } from "./_link-model.js";
+import { domainRegistry, withVisitCounts, listGroups, readMappingPage } from "./_storage.js";
+import { publishedGroup, publishedLink } from "./_publication.js";
+
+export const DEFAULT_LIMIT = 100;
+export const MAX_LIMIT = 500;
+export const MAX_OFFSET = 1_000_000;
 
 function numberParam(params, name, fallback, min, max) {
   if (!params.has(name)) return fallback;
@@ -21,9 +26,10 @@ function resume(token, scope, count) {
 // The SDK applies prefix and native continuation before downloading object bodies.
 // Only the selected rows have visit counters hydrated. An explicit offset asks for
 // the exact total and consequently scans the rest of the authorized mappings.
-export async function listLinks(store, params, origin = "", defaultLimit = 100, includeGroups = false, allowedGroups) {
-  const limit = numberParam(params, "limit", Math.min(defaultLimit, 100), 1, 500);
-  const offset = numberParam(params, "offset", 0, 0, 1000000);
+export async function listLinks(store, params, origin = "", { includeGroups = false, user } = {}) {
+  const allowedGroups = !user || user.role === "admin" ? undefined : user.groups ?? [];
+  const limit = numberParam(params, "limit", DEFAULT_LIMIT, 1, MAX_LIMIT);
+  const offset = numberParam(params, "offset", 0, 0, MAX_OFFSET);
   const exact = params.has("offset");
   if (exact && params.has("cursor")) throw new HttpError(422, "Use cursor or offset");
   const group = params.get("group");
@@ -46,8 +52,7 @@ export async function listLinks(store, params, origin = "", defaultLimit = 100, 
       for (const record of page.rows) {
         if (!record?.url) continue;
         if (needle && ![record.code, record.url, record.title].join(" ").toLowerCase().includes(needle)) continue;
-        const expired = Boolean(record.expiresAt && Date.parse(record.expiresAt) <= Date.now());
-        if (status && (status === "expired") !== expired) continue;
+        if (status && (status === "expired") !== isExpired(record)) continue;
         if (matched++ >= offset && records.length < limit) records.push(record);
       }
       if (page.cursor) {
@@ -59,9 +64,9 @@ export async function listLinks(store, params, origin = "", defaultLimit = 100, 
   const [, groupRows] = await Promise.all([readMappings(), includeGroups ? listGroups(store, allowedGroups) : []]);
   const needsDomains = groupRows.length > 0 || records.some(record => record.code.includes("/"));
   const [domains, hydrated] = await Promise.all([needsDomains ? domainRegistry(store) : [], withVisitCounts(store, records)]);
-  const links = hydrated.map(record => publishedLink(publicRecord(record, origin), domains, origin));
+  const links = hydrated.map(record => publishedLink(record, domains, origin));
   const groups = includeGroups ? groupRows.map(row =>
-    publishedGroup(publicGroup(row, origin), domains, origin, allowedGroups === undefined)) : undefined;
+    publishedGroup(row, domains, origin, allowedGroups === undefined)) : undefined;
   const more = i < scopes.length;
   return { links, groups, limit, offset, total: exact || (!more && !params.get("cursor")) ? matched : null,
     nextCursor: more ? btoa(JSON.stringify([scope, i, marker])) : null, hasMore: exact ? offset + links.length < matched : more };

@@ -1,11 +1,5 @@
 const encoder = new TextEncoder();
 
-const CODE_PATTERN = /^[A-Za-z0-9_-]{1,16}$/;
-const RESERVED_CODES = new Set([
-  "admin", "api", "favicon", "faviconico", "robots", "sitemap", "assets",
-  "edge-functions", "cloud-functions", "index", "login", "logout",
-]);
-
 export class HttpError extends Error {
   constructor(status, message, details) {
     super(message);
@@ -54,118 +48,14 @@ export async function hashSecret(value) {
   return toBase64Url(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
 }
 
-export function isCodeShape(input) {
-  return typeof input === "string" && CODE_PATTERN.test(input) && !RESERVED_CODES.has(input.toLowerCase());
-}
-
 export function isAccountName(value) {
   return typeof value === "string" && /^[a-z][a-z0-9_-]*$/.test(value);
-}
-
-export function isGroupName(value) {
-  return isCodeShape(value) && /^[a-z][a-z0-9-]*$/.test(value);
-}
-
-export function linkPath(group, code) {
-  return group ? group + "/" + code : code;
-}
-
-export function splitLinkPath(path) {
-  const parts = path.split("/");
-  return parts.length === 1 ? { group: "", code: parts[0] } : { group: parts[0], code: parts[1] };
-}
-
-export function isLinkPath(path) {
-  if (typeof path !== "string") return false;
-  const parts = path.split("/");
-  return parts.length === 1 ? isCodeShape(parts[0])
-    : parts.length === 2 && isGroupName(parts[0]) && isCodeShape(parts[1]);
-}
-
-// Validate each router parameter separately, including percent-decoded slashes.
-export function routeLinkPath({ group, code } = {}) {
-  if (!isCodeShape(code) || (group !== undefined && !isGroupName(group))) return null;
-  return linkPath(group, code);
 }
 
 export function clientIp(request) {
   const headers = request.headers;
   return (headers.get("EO-Connecting-IP") || headers.get("X-Real-IP") || headers.get("X-Forwarded-For") || "unknown")
     .split(",")[0].trim().slice(0, 64) || "unknown";
-}
-
-export function normaliseCode(input) {
-  const code = String(input || "").trim();
-  if (!CODE_PATTERN.test(code) || RESERVED_CODES.has(code.toLowerCase())) return null;
-  return code;
-}
-
-export function normaliseUrl(input) {
-  if (typeof input !== "string" || input.length > 2048) return null;
-  try {
-    const url = new URL(input.trim());
-    if (!/^https?:$/.test(url.protocol) || !url.hostname || url.username || url.password) return null;
-    return url.href;
-  } catch {
-    return null;
-  }
-}
-
-export function normaliseTitle(input) {
-  if (input === undefined || input === null) return "";
-  return String(input).trim().slice(0, 120);
-}
-
-// An empty value deliberately means "never expires". The admin and API can
-// supply a whole number of days (for example, `3` means the link expires three
-// days after this request); ISO date strings remain supported by the API.
-// Invalid or past values are kept distinct so API handlers can return a useful
-// validation error.
-export function normaliseExpiry(input) {
-  if (input === undefined || input === null || String(input).trim() === "") return null;
-  if (typeof input === "number") {
-    if (!Number.isSafeInteger(input) || input < 1 || input > 36_500) return undefined;
-    return new Date(Date.now() + input * 86_400_000).toISOString();
-  }
-  if (typeof input !== "string" || input.length > 80) return undefined;
-  const time = Date.parse(input);
-  if (!Number.isFinite(time) || time <= Date.now()) return undefined;
-  return new Date(time).toISOString();
-}
-
-function platformAddress(origin, path) {
-  const platform = origin === "https://667989.xyz" ? "https://vyu.cc" : origin;
-  const platformUrl = platform + "/" + path;
-  return { platformUrl, brandUrl: null, shortUrl: platformUrl };
-}
-
-export function publicGroup(record, origin) {
-  return { name: record.code, ...platformAddress(origin, record.code), expiresAt: record.expiresAt ?? null, defaultCode: record.defaultCode ?? null };
-}
-
-export function publicRecord(record, origin = "") {
-  const expired = Boolean(record.expiresAt) && Date.parse(record.expiresAt) <= Date.now();
-  return {
-    ...splitLinkPath(record.code),
-    path: record.code,
-    ...platformAddress(origin, record.code),
-    url: record.url,
-    title: record.title || "",
-    status: expired ? "expired" : "active",
-    expiresAt: record.expiresAt || null,
-    visits: Number(record.visits) || 0,
-    lastVisitAt: record.lastVisitAt || null,
-    createdAt: record.createdAt,
-    updatedAt: record.updatedAt,
-  };
-}
-
-export function makeCode() {
-  const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-  const bytes = crypto.getRandomValues(new Uint8Array(7));
-  let code = "";
-  for (const byte of bytes) code += alphabet[byte % alphabet.length];
-  return code;
 }
 
 export function makeRecordId() {

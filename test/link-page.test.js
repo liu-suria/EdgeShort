@@ -11,7 +11,7 @@ test("1,000 links: page reads are bounded, cursors cover every row once and resp
     await store.setJSON("links/gome~" + code + ".json", record);
     await store.setJSON("visits/gome~" + code + ".json", { count: 3 });
   }
-  const page = (query, groups = ["gome"]) => listLinks(store, new URLSearchParams(query), "https://vyu.cc", 100, false, groups);
+  const page = (query, groups = ["gome"]) => listLinks(store, new URLSearchParams(query), "https://vyu.cc", { user: { role: "member", groups } });
   const first = await page({limit: "20"});
   assert.equal(first.links.length, 20);
   assert.ok(first.links.every(record => record.visits === 3));

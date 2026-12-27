@@ -20,8 +20,7 @@ export async function onRequestGet(context) {
     let page;
     if (url.searchParams.get("dashboard") === "1") {
       try {
-        page = await listLinks(store, new URLSearchParams("limit=20"), url.origin, 20, true,
-          user.role === "admin" ? undefined : user.groups);
+        page = await listLinks(store, new URLSearchParams("limit=20"), url.origin, { includeGroups: true, user });
       } catch { /* The dashboard retries the page without discarding a valid login. */ }
     }
     return json({ authenticated: true, user, page });

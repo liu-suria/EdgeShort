@@ -1,4 +1,4 @@
-import { isGroupName } from "./_lib.js";
+import { isGroupName } from "./_link-model.js";
 import { getRecord } from "./_storage.js";
 
 // Hot-path state lives in module scope, so it is shared by every request that

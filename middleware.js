@@ -1,5 +1,5 @@
 import { isPlatformHost } from "./edge-functions/_domain-names.js";
-import { isCodeShape, isGroupName } from "./edge-functions/_lib.js";
+import { isCodeShape, isGroupName } from "./edge-functions/_link-model.js";
 
 // Intercept branded hosts before static files and management routes.
 export function middleware({ request, next, rewrite }) {

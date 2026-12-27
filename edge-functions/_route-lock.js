@@ -1,5 +1,5 @@
 import { withLocks } from "./_blob.js";
-import { isCodeShape } from "./_lib.js";
+import { isCodeShape } from "./_link-model.js";
 
 // Blob offers create-if-absent, but no compare-and-swap or multi-key transaction.
 // Serialize administrative changes to the same first path segment across isolates.

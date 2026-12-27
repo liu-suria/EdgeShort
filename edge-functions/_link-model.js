@@ -1,0 +1,88 @@
+export const MAX_EXPIRY_DAYS = 36_500;
+export const MAX_URL_LENGTH = 2048;
+export const MAX_TITLE_LENGTH = 120;
+export const CODE_PATTERN = /^[A-Za-z0-9_-]{1,16}$/;
+const RESERVED_CODES = new Set([
+  "admin", "api", "favicon", "faviconico", "robots", "sitemap", "assets",
+  "edge-functions", "cloud-functions", "index", "login", "logout",
+]);
+
+export function isCodeShape(input) {
+  return typeof input === "string" && CODE_PATTERN.test(input) && !RESERVED_CODES.has(input.toLowerCase());
+}
+
+export function isGroupName(value) {
+  return isCodeShape(value) && /^[a-z][a-z0-9-]*$/.test(value);
+}
+
+export function linkPath(group, code) {
+  return group ? group + "/" + code : code;
+}
+
+export function splitLinkPath(path) {
+  const parts = path.split("/");
+  return parts.length === 1 ? { group: "", code: parts[0] } : { group: parts[0], code: parts[1] };
+}
+
+export function isLinkPath(path) {
+  if (typeof path !== "string") return false;
+  const parts = path.split("/");
+  if (parts.length > 2) return false;
+  return routeLinkPath({ code: parts.at(-1), group: parts.length === 2 ? parts[0] : undefined }) !== null;
+}
+
+// Validate each router parameter separately, including percent-decoded slashes.
+export function routeLinkPath({ group, code } = {}) {
+  if (!isCodeShape(code) || (group !== undefined && !isGroupName(group))) return null;
+  return linkPath(group, code);
+}
+
+export function normaliseCode(input) {
+  const code = String(input || "").trim();
+  return isCodeShape(code) ? code : null;
+}
+
+export function normaliseUrl(input) {
+  if (typeof input !== "string" || input.length > MAX_URL_LENGTH) return null;
+  try {
+    const url = new URL(input.trim());
+    if (!/^https?:$/.test(url.protocol) || !url.hostname || url.username || url.password) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+export function normaliseTitle(input) {
+  if (input === undefined || input === null) return "";
+  return String(input).trim().slice(0, MAX_TITLE_LENGTH);
+}
+
+// An empty value deliberately means "never expires". The admin and API can
+// supply a whole number of days (for example, `3` means the link expires three
+// days after this request); ISO date strings remain supported by the API.
+// Invalid or past values are kept distinct so API handlers can return a useful
+// validation error.
+export function normaliseExpiry(input) {
+  if (input === undefined || input === null || String(input).trim() === "") return null;
+  if (typeof input === "number") {
+    if (!Number.isSafeInteger(input) || input < 1 || input > MAX_EXPIRY_DAYS) return undefined;
+    return new Date(Date.now() + input * 86_400_000).toISOString();
+  }
+  if (typeof input !== "string" || input.length > 80) return undefined;
+  const time = Date.parse(input);
+  if (!Number.isFinite(time) || time <= Date.now()) return undefined;
+  return new Date(time).toISOString();
+}
+
+export function makeCode() {
+  const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  const bytes = crypto.getRandomValues(new Uint8Array(7));
+  let code = "";
+  for (const byte of bytes) code += alphabet[byte % alphabet.length];
+  return code;
+}
+
+export function isExpired(record) {
+  return Boolean(record?.expiresAt) && Date.parse(record.expiresAt) <= Date.now();
+}

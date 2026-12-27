@@ -1,7 +1,8 @@
 import { withLocks, writeIfNew } from "../edge-functions/_blob.js";
 import { isMemberName, publicAccount, readAccount, requireAdmin, requireAuth } from "../edge-functions/_accounts.js";
 import { getInstallation } from "../edge-functions/_installation.js";
-import { errorResponse, HttpError, isGroupName, json } from "../edge-functions/_lib.js";
+import { isGroupName } from "../edge-functions/_link-model.js";
+import { errorResponse, HttpError, json } from "../edge-functions/_lib.js";
 import { getLinkStore, getRecord, userKey, userPrefix } from "../edge-functions/_storage.js";
 import { passwordRecord } from "./_password.js";
 
