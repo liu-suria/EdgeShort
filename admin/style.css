@@ -112,7 +112,11 @@ tr:hover td { background: rgba(232, 191, 159, .035); }
 .qr-trigger svg { width: 16px; height: 16px; fill: currentColor; }
 .qr-trigger:hover, .qr-trigger:focus-visible { border-color: var(--line); color: var(--accent-ink); background: rgba(242, 185, 142, .09); outline: none; }
 .qr-popover { position: absolute; z-index: 4; top: calc(100% + 9px); left: -14px; display: grid; width: 202px; padding: 13px; place-items: center; border: 1px solid var(--line-light); border-radius: 13px; color: var(--text); background: var(--surface); box-shadow: var(--shadow); }
-.qr-popover[hidden] { display: none !important; }
+.qr-popover { visibility: hidden; }
+.qr-control:not([data-dismissed]):is(:focus-within, [data-pinned]) .qr-popover { visibility: visible; }
+@media (hover: hover) {
+  .qr-control:not([data-dismissed]):hover .qr-popover { visibility: visible; }
+}
 .qr-canvas, .qr-canvas canvas { display: block; width: 176px; height: 176px; border-radius: 6px; image-rendering: pixelated; background: #ffffff; }
 .qr-caption { margin: 9px 0 8px; color: var(--muted); font-size: .72rem; }
 .qr-download { width: 100%; min-height: 31px; border: 1px solid var(--line); border-radius: 7px; color: var(--text); background: rgba(255, 255, 255, .025); font-size: .74rem; font-weight: 680; }

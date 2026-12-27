@@ -111,7 +111,7 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
         <a class="short-url" target="_blank" rel="noopener noreferrer" href="${href}" title="${href}">${display}</a>
         <button class="row-action" type="button" data-copy="${href}" aria-label="${t("copy")} · ${label}">${t("copy")}</button>
         <div class="qr-control"><button class="qr-trigger" type="button" data-qr="${href}" aria-label="${t("qrCode")} · ${label}" title="${t("qrCode")}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4V4Zm2 2v2h2V6H6Zm8-2h6v6h-6V4Zm2 2v2h2V6h-2ZM4 14h6v6H4v-6Zm2 2v2h2v-2H6Zm7-2h2v2h-2v-2Zm3 0h4v2h-2v2h2v2h-4v-2h-2v-2h2v-2Zm-3 4h2v2h-2v-2Z"/></svg></button>
-          <div class="qr-popover" role="group" aria-label="${t("qrCode")}" hidden><div class="qr-canvas"></div>
+          <div class="qr-popover" role="group" aria-label="${t("qrCode")}"><div class="qr-canvas"></div>
             <span class="qr-caption">${label} · ${t("qrCode")}</span><button class="qr-download" type="button" data-download-qr="${filename}">${t("saveQrCode")}</button></div>
         </div></div>`;
     }).join("");
@@ -380,25 +380,22 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     const holder = control.querySelector(".qr-canvas");
     if (holder.dataset.ready === "true") return true;
     if (!await loadQrLibrary()) { showToast(t("qrCodeFailed")); return false; }
+    if (holder.dataset.ready === "true") return true;
     try {
       new window.QRCode(holder, { text: control.querySelector("[data-qr]").dataset.qr, width: 176, height: 176, colorDark: "#0b1020", colorLight: "#ffffff", correctLevel: window.QRCode.CorrectLevel.M });
       holder.dataset.ready = "true";
       return true;
     } catch { showToast(t("qrCodeFailed")); return false; }
   }
-  async function showQr(control) {
-    const popover = control.querySelector(".qr-popover");
-    popover.hidden = false;
-    await renderQr(control);
-  }
-  async function toggleQr(button) {
+  function toggleQr(button) {
     const control = button.closest(".qr-control");
-    const popover = control.querySelector(".qr-popover");
-    const opening = popover.hidden || control.dataset.pinned !== "true";
-    document.querySelectorAll(".qr-popover").forEach((item) => { if (item !== popover) item.hidden = true; });
-    document.querySelectorAll(".qr-control").forEach((item) => { if (item !== control) delete item.dataset.pinned; });
-    popover.hidden = !opening;
-    if (opening) { control.dataset.pinned = "true"; await renderQr(control); } else delete control.dataset.pinned;
+    const opening = !control.hasAttribute("data-pinned");
+    document.querySelectorAll(".qr-control[data-pinned]").forEach(item => item.removeAttribute("data-pinned"));
+    control.toggleAttribute("data-dismissed", !opening);
+    if (opening) {
+      control.setAttribute("data-pinned", "");
+      renderQr(control);
+    }
   }
   async function downloadQr(button) {
     const control = button.closest(".qr-control");
@@ -741,9 +738,27 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
   el.copyApiKey.addEventListener("click", async () => { try { await navigator.clipboard.writeText(el.apiKeyValue.value); showToast(t("apiKeyCopied")); } catch { showToast(t("copyFailed")); } });
   el.apiKeysList.addEventListener("click", (event) => { const button = event.target.closest("button[data-revoke-api-key]"); if (button) revokeApiKey(button.dataset.revokeApiKey); });
   $("#group-panel").addEventListener("click", (event) => { const button = event.target.closest("button"); if (!button) return; if (button.dataset.default) { const [name, code] = button.dataset.default.split("/"); changeDefault(name, code); } if (button.dataset.copy) copy(button.dataset.copy); if (button.dataset.edit) openDialog(state.links.find((link) => link.path === button.dataset.edit)); if (button.dataset.delete) deleteLink(button.dataset.delete); if (button.dataset.qr) toggleQr(button); if (button.dataset.downloadQr) downloadQr(button); });
-  $("#group-panel").addEventListener("pointerover", (event) => { const button = event.target.closest("[data-qr]"); if (button && event.pointerType !== "touch") showQr(button.closest(".qr-control")); });
-  $("#group-panel").addEventListener("pointerout", (event) => { const control = event.target.closest(".qr-control"); if (control && !control.contains(event.relatedTarget) && control.dataset.pinned !== "true") control.querySelector(".qr-popover").hidden = true; });
-  $("#group-panel").addEventListener("focusin", (event) => { const button = event.target.closest("[data-qr]"); if (button) showQr(button.closest(".qr-control")); });
+  const panel = $("#group-panel");
+  function prepareQr(event) {
+    const control = event.target.closest(".qr-control");
+    if (!control || event.pointerType === "touch" || control.contains(event.relatedTarget)) return;
+    control.removeAttribute("data-dismissed");
+    renderQr(control);
+  }
+  panel.addEventListener("pointerover", prepareQr);
+  panel.addEventListener("focusin", prepareQr);
+  panel.addEventListener("focusout", event => {
+    const control = event.target.closest(".qr-control");
+    if (control && !control.contains(event.relatedTarget)) control.removeAttribute("data-pinned");
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    document.querySelectorAll(".qr-control:is(:hover, :focus-within, [data-pinned])").forEach(control => {
+      if (control.contains(document.activeElement)) control.querySelector(".qr-trigger").focus();
+      control.removeAttribute("data-pinned");
+      control.setAttribute("data-dismissed", "");
+    });
+  });
   function scheduleSearch(event) {
     clearTimeout(state.searchTimer);
     listRequest++;
