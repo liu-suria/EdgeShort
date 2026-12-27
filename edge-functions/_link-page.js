@@ -1,3 +1,4 @@
+import { matchesSearch, searchTerm } from "../link-query.js";
 import { HttpError, hashSecret } from "./_lib.js";
 import { isExpired } from "./_link-model.js";
 import { domainRegistry, withVisitCounts, listGroups, readMappingPage } from "./_storage.js";
@@ -34,7 +35,7 @@ export async function listLinks(store, params, origin = "", { includeGroups = fa
   if (exact && params.has("cursor")) throw new HttpError(422, "Use cursor or offset");
   const group = params.get("group");
   if (group !== null && allowedGroups && !allowedGroups.includes(group)) throw new HttpError(403, "Group not allowed");
-  const needle = (params.get("q") || "").trim().toLowerCase();
+  const needle = searchTerm(params.get("q"));
   const status = params.get("status");
   if (status && !["active", "expired"].includes(status)) throw new HttpError(422, "Invalid status");
   const scopes = group !== null ? [group] : allowedGroups ? [...allowedGroups].sort() : [null];
@@ -51,7 +52,7 @@ export async function listLinks(store, params, origin = "", { includeGroups = fa
       examined += page.examined;
       for (const record of page.rows) {
         if (!record?.url) continue;
-        if (needle && ![record.code, record.url, record.title].join(" ").toLowerCase().includes(needle)) continue;
+        if (!matchesSearch(needle, record.code, record)) continue;
         if (status && (status === "expired") !== isExpired(record)) continue;
         if (matched++ >= offset && records.length < limit) records.push(record);
       }

@@ -1,3 +1,4 @@
+import { MEMBER_SEPARATOR, pathFile } from "../link-query.js";
 import { writeIfNew } from "./_blob.js";
 import { visitId, shardPrefix } from "./_visit-shards.js";
 import { getStore } from "@edgeone/pages-blob";
@@ -27,8 +28,6 @@ export function setStoreFactory(next) {
 const linkPrefix = "links/";
 const groupPrefix = "group-names/";
 const apiKeyPrefix = "api-keys/";
-const memberSeparator = "~";
-const pathFile = code => code.replace("/", memberSeparator) + ".json";
 export const recordKey = code => linkPrefix + pathFile(code);
 export const visitsKey = code => "visits/" + pathFile(code);
 export const groupIndexKey = name => groupPrefix + name + ".json";
@@ -67,9 +66,9 @@ async function listKeys(store, prefix) {
 // null scans all mappings, "" selects only roots, a name selects its members.
 // Charge skipped keys to the scan budget and preserve the SDK continuation.
 export async function readMappingPage(store, group, limit, cursor) {
-  const prefix = linkPrefix + (group ? group + memberSeparator : "");
+  const prefix = linkPrefix + (group ? group + MEMBER_SEPARATOR : "");
   const page = await store.list({ prefix, limit, cursor: cursor || undefined, paginate: false, consistency: "strong" });
-  const keys = page.blobs.filter(item => group !== "" || !item.key.includes(memberSeparator));
+  const keys = page.blobs.filter(item => group !== "" || !item.key.includes(MEMBER_SEPARATOR));
   const rows = await mapLimit(keys, READ_CONCURRENCY, item => store.get(item.key, { type: "json", consistency: "strong" }));
   return { rows, examined: page.blobs.length, cursor: page.cursor };
 }

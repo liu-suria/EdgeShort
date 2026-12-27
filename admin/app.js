@@ -1,3 +1,5 @@
+import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from "../link-query.js";
+
 (() => {
   const translations = {
     zh: {
@@ -37,7 +39,7 @@
   const el = {
     loginView: $("#login-view"), dashboard: $("#dashboard"), loginForm: $("#login-form"), password: $("#password"), loginError: $("#login-error"), signOut: $("#sign-out"),
     totalLinks: $("#total-links"), totalVisits: $("#total-visits"), linksSummary: $("#links-summary"), search: $("#search"), loading: $("#loading-state"), empty: $("#empty-state"), noMatch: $("#no-match"), tableWrap: $("#table-wrap"), table: $("#links-table"),
-    dialog: $("#link-dialog"), linkForm: $("#link-form"), dialogTitle: $("#dialog-title"), dialogEyebrow: $("#dialog-eyebrow"), editingCode: $("#editing-code"), url: $("#link-url"), title: $("#link-title"), code: $("#link-code"), codeOptional: $("#code-optional"), codeHelp: $("#code-help"), codePrefix: $("#code-prefix"), expiresAt: $("#link-expires-at"), clearExpiry: $("#clear-expiry"), linkError: $("#link-error"), save: $("#save-link"), toast: $("#toast"), languageToggle: $("#language-toggle"),
+    dialog: $("#link-dialog"), linkForm: $("#link-form"), dialogTitle: $("#dialog-title"), dialogEyebrow: $("#dialog-eyebrow"), url: $("#link-url"), title: $("#link-title"), code: $("#link-code"), codeOptional: $("#code-optional"), codeHelp: $("#code-help"), codePrefix: $("#code-prefix"), expiresAt: $("#link-expires-at"), clearExpiry: $("#clear-expiry"), linkError: $("#link-error"), save: $("#save-link"), toast: $("#toast"), languageToggle: $("#language-toggle"),
     apiSettings: $("#api-settings"), apiDialog: $("#api-dialog"), apiBaseUrl: $("#api-base-url"), apiExample: $("#api-example"), apiKeyForm: $("#api-key-form"), apiKeyName: $("#api-key-name"), generateApiKey: $("#generate-api-key"), apiKeyResult: $("#api-key-result"), apiKeyValue: $("#api-key-value"), copyApiKey: $("#copy-api-key"), apiKeysSummary: $("#api-keys-summary"), apiKeysList: $("#api-key-list"),
   };
 
@@ -83,15 +85,12 @@
     return data;
   }
   function setLoading(loading) { el.loading.hidden = !loading; if (loading) { el.empty.hidden = true; el.noMatch.hidden = true; el.tableWrap.hidden = true; } }
-  const pageSize = 20;
   let pageHistory = [""], nextCursor = null, listRequest = 0, displayedQuery = null;
   const pageKey = () => JSON.stringify([state.groupFilter, el.search.value.trim(), pageHistory.at(-1)]);
   function completePage() { return displayedQuery === pageKey() && pageHistory.length === 1 && !nextCursor; }
   function resetPages() { pageHistory = [""]; nextCursor = null; }
   function addressRows(resource, path) {
-    const platform = resource.platformUrl || shortUrl(path);
-    const brand = resource.brandUrl ?? (resource.shortUrl !== platform ? resource.shortUrl : null);
-    const urls = [["brand", brand], ["platform", platform]];
+    const urls = [["brand", resource.brandUrl], ["platform", resource.platformUrl]];
     return urls.filter(([, value]) => value).map(([kind, value]) => {
       const href = escapeHtml(value);
       const label = t(kind === "brand" ? "brandAddress" : "platformAddress");
@@ -108,14 +107,13 @@
     }).join("");
   }
   function renderLinks() {
-    const all = state.links;
-    const links = all;
+    const links = state.links;
     $("#list-pager").hidden = pageHistory.length === 1 && !nextCursor;
     $("#prev-page").disabled = pageHistory.length === 1;
     $("#next-page").disabled = !nextCursor;
     $("#page-index").textContent = t("pageNumber", { n: pageHistory.length });
-    el.totalLinks.textContent = formatNumber(all.length);
-    el.totalVisits.textContent = formatNumber(all.reduce((sum, link) => sum + (Number(link.visits) || 0), 0));
+    el.totalLinks.textContent = formatNumber(links.length);
+    el.totalVisits.textContent = formatNumber(links.reduce((sum, link) => sum + (Number(link.visits) || 0), 0));
     el.linksSummary.textContent = links.length === 1 ? t("oneLink") : t("linkCount", { count: formatNumber(links.length) });
     const searching = Boolean(el.search.value.trim() || pageHistory.length > 1 || nextCursor);
     el.empty.hidden = links.length !== 0 || searching;
@@ -133,11 +131,6 @@
       return `<tr><td class="code-cell">${addressRows(link, link.path)}${remark}</td><td class="destination-cell"><a class="destination" title="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" href="${escapeHtml(link.url)}">${escapeHtml(link.url)}</a></td><td class="number" data-label="${t("visits")}">${formatNumber(link.visits)}</td><td class="expiry-cell" data-label="${t("expiresAt")}">${expiry}</td><td class="date-cell" data-label="${t("updated")}"><span class="date">${formatDate(link.updatedAt)}</span></td><td><div class="row-actions">${defaultAction}<button class="row-action" type="button" data-edit="${escapeHtml(link.path)}">${t("edit")}</button><button class="row-action delete" type="button" data-delete="${escapeHtml(link.path)}">${t("delete")}</button></div></td></tr>`;
     }).join("");
   }
-  function comparePageOrder(left, right) {
-    if (state.user.role !== "admin" && left.group !== right.group) return left.group < right.group ? -1 : 1;
-    const a = left.path.replace("/", "~") + ".json", b = right.path.replace("/", "~") + ".json";
-    return a < b ? -1 : a > b ? 1 : 0;
-  }
   function displayPage(data) {
     nextCursor = data.nextCursor; displayedQuery = pageKey();
     state.links = data.links; state.groups = data.groups;
@@ -145,7 +138,7 @@
   }
   async function loadLinks() {
     const seq = ++listRequest;
-    const query = new URLSearchParams({ limit: String(pageSize) });
+    const query = new URLSearchParams({ limit: String(DASHBOARD_PAGE_SIZE) });
     if (pageHistory.at(-1)) query.set("cursor", pageHistory.at(-1));
     if (state.groupFilter !== "*") query.set("group", state.groupFilter);
     if (el.search.value.trim()) query.set("q", el.search.value.trim());
@@ -183,7 +176,7 @@
   let openPairOnLogin = new URLSearchParams(location.search).get("connect") === "device";
   function showDashboard(user, page) {
     $("#setup-view").hidden = true;
-    state.user = user ?? { username: "admin", role: "admin" };
+    state.user = user;
     clearPrivateView();
     $("#current-user").textContent = state.user.username;
     $("#users-button").hidden = user?.role !== "admin";
@@ -210,7 +203,7 @@
   window.setInterval(() => { if (!document.hidden && state.user?.role === "member") refreshIdentity(); }, 15000);
   function openDialog(link = null) {
     state.editing = link; state.expiryDirty = false;
-    el.linkForm.reset(); el.linkError.textContent = ""; el.editingCode.value = link?.code || "";
+    el.linkForm.reset(); el.linkError.textContent = "";
     el.dialogEyebrow.textContent = link ? t("editLink") : t("newLink"); el.dialogTitle.textContent = link ? t("editShortLink") : t("createShortLink"); el.save.textContent = link ? t("saveChanges") : t("newLink");
     $("#link-group").value = link?.group ?? (state.groupFilter === "*" ? (state.user.role === "admin" ? "" : state.groups[0]?.name) : state.groupFilter); updatePrefix(); el.code.value = link?.code || ""; el.code.required = Boolean(link); el.codeOptional.hidden = Boolean(link); el.codeHelp.textContent = link ? t("editCodeHelp") : t("codeHelp");
     if (link) { el.url.value = link.url; el.title.value = link.title || ""; el.expiresAt.value = remainingDays(link.expiresAt); }
@@ -649,9 +642,8 @@
   el.linkForm.addEventListener("submit", async (event) => {
     event.preventDefault(); el.linkError.textContent = ""; el.save.disabled = true;
     const expiryDays = el.expiresAt.value.trim();
-    const expiresAt = state.editing && !state.expiryDirty ? (state.editing.expiresAt || "") : (expiryDays ? Number(expiryDays) : "");
-    const body = { url: el.url.value, title: el.title.value, group: $("#link-group").value, code: el.code.value.trim(), expiresAt };
-    if (state.editing && !state.expiryDirty) delete body.expiresAt;
+    const body = { url: el.url.value, title: el.title.value, group: $("#link-group").value, code: el.code.value.trim() };
+    if (!state.editing || state.expiryDirty) body.expiresAt = expiryDays ? Number(expiryDays) : "";
     const path = state.editing ? `/api/links/${state.editing.path.split("/").map(encodeURIComponent).join("/")}` : "/api/links";
     try {
       const editing = state.editing;
@@ -665,19 +657,19 @@
       const data = await request(path, { method: editing ? "PATCH" : "POST", body: JSON.stringify(body) });
       closeDialog();
       const saved = data.link;
-      const needle = el.search.value.trim().toLowerCase();
+      const needle = searchTerm(el.search.value);
       const visible = (state.groupFilter === "*" || state.groupFilter === saved.group) &&
-        (!needle || [saved.path, saved.title, saved.url].join(" ").toLowerCase().includes(needle));
+        matchesSearch(needle, saved.path, saved);
       const sameRow = editing && saved.path === editing.path && visible && displayedQuery === pageKey();
       const remaining = state.links.filter(item => item.path !== editing?.path && item.path !== saved.path);
       if (sameRow) {
         listRequest++; setLoading(false);
         state.links = state.links.map(item => item.path === saved.path ? saved : item);
         renderLinks();
-      } else if (completePage() && remaining.length + Number(visible) <= pageSize) {
+      } else if (completePage() && remaining.length + Number(visible) <= DASHBOARD_PAGE_SIZE) {
         listRequest++; setLoading(false);
         if (visible) remaining.push(saved);
-        state.links = remaining.sort(comparePageOrder);
+        state.links = remaining.sort((a, b) => comparePageOrder(a, b, state.user.role !== "admin"));
         renderLinks();
       } else {
         resetPages(); loadLinks();

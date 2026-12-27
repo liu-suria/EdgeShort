@@ -9,7 +9,7 @@ const root = new URL("../", import.meta.url);
 
 test("runtime imports form a DAG, with password work confined to Cloud", async () => {
   const graph = new Map();
-  const files = ["middleware.js"];
+  const files = ["middleware.js", "link-query.js", "admin/app.js"];
   for (const dir of ["edge-functions", "cloud-functions"]) {
     for (const file of await readdir(new URL(dir, root), { recursive: true })) {
       if (/\.m?js$/.test(file)) files.push(dir + "/" + file);
@@ -23,7 +23,7 @@ test("runtime imports form a DAG, with password work confined to Cloud", async (
     const dependencies = [];
     // Runtime files use static ESM only. Include side-effect imports and re-exports.
     assert.doesNotMatch(source, /\bimport\s*\(/, file);
-    for (const [, specifier] of source.matchAll(/\b(?:from|import)\s*["']([^"']+)["']/g)) {
+    for (const [, specifier] of source.matchAll(/(?:\bfrom|^\s*import)\s*["']([^"']+)["']/gm)) {
       if (specifier === "@edgeone/pages-blob") {
         assert.equal(file, "edge-functions/_storage.js");
         continue;
@@ -31,7 +31,9 @@ test("runtime imports form a DAG, with password work confined to Cloud", async (
       assert.ok(specifier.startsWith("."), file + " imports " + specifier);
       const target = posix.join(posix.dirname(file), specifier);
       assert.ok(files.includes(target), file + " imports outside runtime: " + target);
-      if (!cloud) assert.ok(target.startsWith("edge-functions/"), file + " imports " + target);
+      if (file === "link-query.js") assert.fail("Shared query rules must be self-contained");
+      if (file === "admin/app.js") assert.equal(target, "link-query.js");
+      if (!cloud) assert.ok(target.startsWith("edge-functions/") || target === "link-query.js", file + " imports " + target);
       dependencies.push(target);
     }
     graph.set(file, dependencies);

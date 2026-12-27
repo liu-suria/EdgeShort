@@ -1,3 +1,4 @@
+import { DASHBOARD_PAGE_SIZE } from "../../../link-query.js";
 import { listLinks } from "../../_link-page.js";
 import { requireAuth } from "../../_accounts.js";
 import { getInstallation, prepareSetup } from "../../_installation.js";
@@ -20,7 +21,7 @@ export async function onRequestGet(context) {
     let page;
     if (url.searchParams.get("dashboard") === "1") {
       try {
-        page = await listLinks(store, new URLSearchParams("limit=20"), url.origin, { includeGroups: true, user });
+        page = await listLinks(store, new URLSearchParams({ limit: String(DASHBOARD_PAGE_SIZE) }), url.origin, { includeGroups: true, user });
       } catch { /* The dashboard retries the page without discarding a valid login. */ }
     }
     return json({ authenticated: true, user, page });

@@ -27,6 +27,7 @@
 2. 运行时。Cloud 独占口令派生、登录限流和成员写入。Edge 共享签名 Cookie 格式和实时身份查询。静态检查覆盖模块循环、反向依赖及 SDK 入口，独立实现验证口令摘要互操作。
 3. Key。手动与配对共用生成、查找、脱敏和 owner 规则。设备兑换冲突一律失败，手动写入保留同一记录的重试识别。MCP 与配对共用来源和 JSON 媒体类型检查，各自保留协议错误格式。
 4. 短链。_link-model.js 统一短码、分组、路径和有效期。_publication.js 统一记录到公开响应的转换。访客与列表只依赖域名注册表读取，不加载管理处理器。列表和详情复用计数合并，保留各自的故障策略。
+5. 管理台。公开、无依赖的 link-query.js 供静态 ES 模块与 Edge 共用。关键词跨 URL 和备注时，原就地编辑会错误隐藏匹配行。统一搜索、文件名顺序和首屏条数，保留无需重新拉取整页的更新方式。
 
 ## 验证记录
 
@@ -37,6 +38,10 @@
 - auth · YD-1380 · 39/39 · `t3-remote-test --medium "hostname && node --test test/{architecture,installation,accounts,edgeshort,mcp,connector-startup}.test.js"`
 - keys · YD-1380 · 36/36 · `t3-remote-test --medium "hostname && node --test test/{api-keys,pairing,mcp,accounts,edgeshort,connector-startup}.test.js"`
 - links · FnOS-DX5189 · 48/48 · `t3-remote-test --medium "hostname && node --test test/{publication,link-page,management-flow,accounts,domains,groups,edgeshort,mcp,reliability,agent-guide}.test.js"`
+- ui-before · YD-1380 · Chromium 复现筛选后编辑丢行 · `t3-remote-test --medium --browser "hostname && npm install --prefix .governance-logs --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright-core@1.56.1 && node .governance-logs/ui.mjs before"`
+- ui · FnOS-DX5189 · Chromium 修复后 1440、1280、1024、768、390 五档登录报错、数据、无匹配、保存禁用、加载均无页面横向溢出。保存保留到期时间、顺序和匹配行。专项 5/5 · `t3-remote-test --medium --browser "hostname && npm install --prefix .governance-logs --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright-core@1.56.1 && node .governance-logs/ui.mjs after && node --test test/{architecture,link-page,management-flow}.test.js"`
+
+浏览器脚本与 Playwright 为本次远程临时夹具。常驻回归用例见 test/link-page.test.js，使用相同的跨字段关键词 `fixture demo`。
 
 ## 待办
 

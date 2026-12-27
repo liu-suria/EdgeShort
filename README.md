@@ -169,6 +169,7 @@ Every link looks like:
 
 ```text
 admin/                    # Plain HTML, CSS, and browser JavaScript
+link-query.js             # Public, dependency-free query rules shared by admin and Edge
 cloud-functions/          # Node.js: initial setup, login, rate limits and user administration
 edge-functions/
   [code].js               # Public redirect (hot path)

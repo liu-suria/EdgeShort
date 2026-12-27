@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { comparePageOrder, matchesSearch, searchTerm } from "../link-query.js";
 import { listLinks } from "../edge-functions/_link-page.js";
 import { MemoryStore } from "./memory-store.js";
 
@@ -30,4 +31,21 @@ test("1,000 links: page reads are bounded, cursors cover every row once and resp
   assert.equal(search.links.length,0);
   while (search.nextCursor) search = await page({q:"needle",limit:"20",cursor:search.nextCursor});
   assert.deepEqual(search.links.map(row=>row.code),["0998"]);
+});
+
+test("dashboard edits preserve filtered results and storage order across scopes", async () => {
+  const store = new MemoryStore();
+  for (const path of ["a", "a-b", "a/b", "a-b/c", "a/b-c"]) {
+    await store.setJSON("links/" + path.replace("/", "~") + ".json", {
+      code: path, id: path, url: "https://example.org/fixture", title: "Demo updated",
+    });
+  }
+  const q = " Fixture DEMO ";
+  for (const user of [{ role: "admin" }, { role: "member", groups: ["a-b", "a"] }]) {
+    const { links } = await listLinks(store, new URLSearchParams({ q }), "", { user });
+    assert.equal(links.length, user.role === "admin" ? 5 : 3);
+    const edited = [...links].reverse().filter(link => matchesSearch(searchTerm(q), link.path, link));
+    edited.sort((a, b) => comparePageOrder(a, b, user.role !== "admin"));
+    assert.deepEqual(edited, links);
+  }
 });
