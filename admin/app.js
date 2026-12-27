@@ -535,9 +535,9 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     const active = guardDialog($("#expiry-dialog"), () => state.groupFilter === name);
     try {
       const data = await request("/api/groups/" + name, { method: "PATCH", body: JSON.stringify({ expiresAt: days ? Number(days) : null }) });
-      if (!active()) return;
       state.groups = state.groups.map(group => group.name === name ? data.group : group);
-      $("#expiry-dialog").close(); renderGroups(); showToast(t("updatedToast"));
+      renderGroups();
+      if (active()) { $("#expiry-dialog").close(); showToast(t("updatedToast")); }
     } catch (error) { if (active()) $("#group-expiry-error").textContent = error.message; }
   });
   $("#link-group").addEventListener("change", updatePrefix);
@@ -597,8 +597,7 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     }
     try {
       await request("/api/groups/" + group.name + "/domain", { method: "POST", body: JSON.stringify(body) });
-      if (!active()) return;
-      $("#domain-error").textContent = ""; $("#domain-name").value = "";
+      if (active()) { $("#domain-error").textContent = ""; $("#domain-name").value = ""; }
       await loadLinks(); if (active()) renderDomain();
     } catch (error) { if (active()) $("#domain-error").textContent = error.message; }
   }
@@ -628,7 +627,9 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
         if (!confirm(t("confirmUpgrade", { name }) + "\n" + error.details.url)) return;
         data = await create({ name, upgradeRoot: true, expectedRoot: error.details });
       }
-      if (!active()) return;
+      // A background upgrade can replace a visible root with a home member.
+      // Refresh the current query without navigating away from the new dialog.
+      if (!active()) return loadLinks();
       listFailed = false; listRequest++; resetPages();
       state.groups = [...state.groups.filter(group => group.name !== name), data.group].sort((a,b) => a.name.localeCompare(b.name));
       state.groupFilter = name; state.links = []; el.search.value = ""; displayedQuery = pageKey();
@@ -659,11 +660,11 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
       label.append(box, group); return label;
     }));
   }
-  function renderAccounts(selected = "") {
+  function renderAccounts(selected = "", resetForm = true) {
     $("#managed-user").replaceChildren(new Option(t("createUser"), ""), ...state.accounts.map(user =>
       new Option(user.username + (user.enabled ? "" : " · " + t("disabled")), user.username)));
     $("#managed-user").value = selected;
-    renderAccountForm();
+    if (resetForm) renderAccountForm();
   }
   $("#users-button").addEventListener("click", async () => {
     const view = ++dialogGeneration;
@@ -692,10 +693,14 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
       const data = await request(account ? "/api/users/" + account.username : "/api/users", {
         method: account ? "PATCH" : "POST", body: JSON.stringify(body),
       });
-      if (!active()) return;
+      if (state.accounts.some(user => user.username === data.user.username && user.revision > data.user.revision)) return;
       state.accounts = [...state.accounts.filter(user => user.username !== data.user.username), data.user]
         .sort((a, b) => a.username.localeCompare(b.username));
-      renderAccounts(data.user.username); showToast(t("updatedToast"));
+      if (active()) {
+        renderAccounts(data.user.username); showToast(t("updatedToast"));
+      } else if ($("#users-dialog").open) {
+        renderAccounts($("#managed-user").value, false);
+      }
     } catch (error) { if (active()) $("#account-error").textContent = error.message; }
     finally { if (active()) $("#save-user").disabled = false; }
   });
@@ -767,13 +772,14 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
         body.expectedUpdatedAt = editing.updatedAt ?? null;
       }
       const data = await request(path, { method: editing ? "PATCH" : "POST", body: JSON.stringify(body) });
-      if (!active()) return;
-      closeDialog();
+      const foreground = active();
+      if (foreground) closeDialog();
       const saved = data.link;
       const needle = searchTerm(el.search.value);
       const visible = (state.groupFilter === "*" || state.groupFilter === saved.group) &&
         matchesSearch(needle, saved.path, saved);
-      const sameRow = editing && saved.path === editing.path && visible && displayedQuery === pageKey();
+      const sameRow = editing && saved.path === editing.path && visible && displayedQuery === pageKey() &&
+        state.links.some(item => item.path === saved.path);
       const remaining = state.links.filter(item => item.path !== editing?.path && item.path !== saved.path);
       if (sameRow) {
         listRequest++; setLoading(false);
@@ -787,6 +793,7 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
       } else {
         resetPages(); loadLinks();
       }
+      if (!foreground) return;
       showToast(editing ? t("updatedToast") : t("created"));
       if (!editing) copy(saved.shortUrl);
     }

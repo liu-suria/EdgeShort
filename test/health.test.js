@@ -70,11 +70,30 @@ test("strong root wins over contradictory permanent entries", async t => {
   const stale = { code: "abc", url: origin + "/old", id: "id" };
   const previous = globalThis.caches;
   t.after(() => { globalThis.caches = previous; resetRedirectState(); });
-  globalThis.caches = { open: name => name.includes("permanent") && { match: () => Response.json(stale) } };
-  for (const current of [null, { ...stale, url: origin + "/new" }, { ...stale, id: "other" }, { ...stale, expiresAt: "2020-01-01" }]) {
+  const start = Date.now();
+  let now = start, permanent;
+  t.mock.method(Date, "now", () => now);
+  globalThis.caches = { open: name => name.includes("permanent") && {
+    match: () => permanent && Response.json(permanent),
+    delete: () => { permanent = null; },
+    put: async (_, response) => { permanent = await response.json(); },
+  } };
+  for (const current of [null, { ...stale, url: origin + "/new" }, { ...stale, id: "other" }, { ...stale, expiresAt: "2020-01-01" },
+    { ...stale, url: origin + "/temporary", expiresAt: new Date(start + 10000).toISOString() }]) {
+    now = start;
     resetRedirectState();
+    await store.setJSON("links/abc.json", stale);
+    permanent = null;
+    await lookupLink(store, "abc", origin);
     await store.setJSON("links/abc.json", current);
     const root = await lookupRoot(store, "abc", origin);
     assert.deepEqual(await lookupLink(store, "abc", origin, undefined, root), { link: current, source: "miss" });
+    if (!current || current.expiresAt) {
+      assert.equal(permanent, null);
+      assert.deepEqual((await lookupLink(store, "abc", origin)).link, current);
+      now += 31000;
+      const warmRoot = await lookupRoot(store, "abc", origin);
+      assert.deepEqual((await lookupLink(store, "abc", origin, undefined, warmRoot)).link, current);
+    }
   }
 });

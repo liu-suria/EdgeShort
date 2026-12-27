@@ -104,7 +104,8 @@ export async function lookupLink(store, code, origin, waitUntil, root) {
       (current.expiresAt ?? null) === (link.expiresAt ?? null);
   };
   const hit = cache.get(code);
-  if (hit && Date.now() - hit.at < CACHE_TTL_MS && agrees(hit.link)) return { link: hit.link, source: "instance" };
+  if (hit && !agrees(hit.link)) cache.delete(code);
+  else if (hit && Date.now() - hit.at < CACHE_TTL_MS) return { link: hit.link, source: "instance" };
 
   const startedAt = epoch;
   const edge = await openEdgeCache();
@@ -114,7 +115,12 @@ export async function lookupLink(store, code, origin, waitUntil, root) {
       const cached = await edge.match(key);
       if (cached?.status === 200 && startedAt === epoch) {
         const link = await cached.json();
-        if (link?.url && link.code === code && startedAt === epoch && agrees(link)) return { link, source: "edge" };
+        if (link?.url && link.code === code && startedAt === epoch) {
+          if (agrees(link)) return { link, source: "edge" };
+          // Only permanent replacements overwrite this key. Evict the old
+          // target before another isolate can reuse it with a warm route.
+          if (!root.record?.url || root.record.expiresAt) await edge.delete(key);
+        }
       }
     } catch {
       // EO may throw 504 for an expired entry. Read the current Blob below.
