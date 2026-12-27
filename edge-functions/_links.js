@@ -74,6 +74,11 @@ export async function updateLink(store, code, body, ctx = {}) {
     body.group === undefined || body.group === current.group ? current.group : selectedGroup(store, body.group),
   ]);
   if (!existing?.url) throw new HttpError(404, "Link not found");
+  for (const expected of [body.expectedUpdatedAt, body.ifMatch]) {
+    if (expected !== undefined && expected !== (existing.updatedAt ?? null)) {
+      throw new HttpError(409, "Link changed. Reload before editing.");
+    }
+  }
   const url = body.url === undefined ? existing.url : normaliseUrl(body.url);
   if (!url) throw new HttpError(422, BAD_URL);
   if (body.url !== undefined) assertNotSelfLink(domains, url, ctx.host);
@@ -83,7 +88,8 @@ export async function updateLink(store, code, body, ctx = {}) {
   const expiresAt = body.expiresAt === undefined ? (existing.expiresAt || null) : normaliseExpiry(body.expiresAt);
   if (expiresAt === undefined) throw new HttpError(422, BAD_EXPIRY);
   const title = body.title === undefined ? (existing.title || "") : normaliseTitle(body.title);
-  const link = { ...existing, id: linkId(existing), code: nextCode, url, title, expiresAt, updatedAt: new Date().toISOString() };
+  const updatedAt = new Date(Math.max(Date.now(), (Date.parse(existing.updatedAt) || 0) + 1)).toISOString();
+  const link = { ...existing, id: linkId(existing), code: nextCode, url, title, expiresAt, updatedAt };
   if (nextCode !== existing.code) await guardDefault(store, existing.code);
   if (nextCode === existing.code) {
     // Hold the mutation lock until the write settles, even if the independent

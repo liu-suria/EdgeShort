@@ -9,6 +9,7 @@ const code = { type: "string", description: "A single short code, without a slas
 const url = { type: "string", description: "HTTP or HTTPS destination URL." };
 const title = { type: "string", description: "Link remark." };
 const expiresAt = { type: ["string", "integer", "null"], description: `Future ISO timestamp, days from now (1–${MAX_EXPIRY_DAYS}), or null for a permanent link.` };
+const revision = { type: ["string", "null"], description: "Previously read updatedAt, or null for an unversioned link. A mismatch returns 409." };
 const schema = (properties, required = []) => ({ type: "object", properties, required, additionalProperties: false });
 
 export const tools = [
@@ -18,7 +19,7 @@ export const tools = [
     limit: { type: "integer", minimum: 1, maximum: MAX_LIMIT }, offset: { type: "integer", minimum: 0, maximum: MAX_OFFSET },
   }) },
   { name: "create_link", description: "Create a short link and return its published shortUrl. Omit code to generate one.", inputSchema: schema({ group, url, code, title, expiresAt }, ["group", "url"]) },
-  { name: "update_link", description: "Change the destination, remark or expiry of an existing link. Omitted fields are preserved.", inputSchema: schema({ group, code, url, title, expiresAt }, ["group", "code"]) },
+  { name: "update_link", description: "Change the destination, remark or expiry of an existing link. Omitted fields are preserved.", inputSchema: schema({ group, code, url, title, expiresAt, expectedUpdatedAt: revision, ifMatch: revision }, ["group", "code"]) },
   { name: "set_group_default", description: "Set the group's default to an active member, or pass null to clear it.", inputSchema: schema({ group, defaultCode: { type: ["string", "null"] } }, ["group", "defaultCode"]) },
 ];
 
@@ -56,7 +57,7 @@ export async function callTool(context, identity, name, args) {
       return invoke(linkCollection(authorised, json).create, "POST", {}, args);
     case "update_link": {
       const { group, code, ...patch } = args;
-      if (!Object.keys(patch).length) return json({ error: "Supply url, title or expiresAt" }, 422);
+      if (!["url", "title", "expiresAt"].some(key => key in patch)) return json({ error: "Supply url, title or expiresAt" }, 422);
       return invoke(linkItem(authorised, json).update, "PATCH", group ? { group, code } : { code }, patch);
     }
     case "set_group_default":

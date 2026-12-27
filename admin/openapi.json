@@ -808,6 +808,14 @@
       "LinkUpdate": {
         "type": "object",
         "properties": {
+          "expectedUpdatedAt": {
+            "type": ["string", "null"],
+            "description": "可选。传入读取时的 updatedAt，旧记录未设置时传 null。版本不匹配返回 409。"
+          },
+          "ifMatch": {
+            "type": ["string", "null"],
+            "description": "expectedUpdatedAt 的别名。"
+          },
           "url": {
             "type": "string",
             "format": "uri",

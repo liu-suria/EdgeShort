@@ -22,6 +22,10 @@ test("dashboard bootstrap, new group and confirmed root upgrade use the authorit
   assert.equal(conflict.status,409);
   const {details} = await conflict.json(); assert.equal(details.reason,"root_exists");
   await call("links/gpt","PATCH",{url:"https://example.org/changed"});
+  assert.equal((await call("links/gpt","PATCH",{expectedUpdatedAt:null,title:"stale"})).status,409);
+  const revision = (await (await call("links/gpt")).json()).link.updatedAt;
+  assert.equal((await call("links/gpt","PATCH",{expectedUpdatedAt:revision,title:"fresh"})).status,200);
+  assert.equal((await call("links/gpt","PATCH",{ifMatch:revision,title:"stale"})).status,409);
   assert.equal((await call("groups","POST",{name:"gpt",upgradeRoot:true,expectedRoot:details})).status,409);
   assert.equal((await (await call("links/gpt")).json()).link.url,"https://example.org/changed");
   const fresh = (await (await call("groups","POST",{name:"gpt"})).json()).details;

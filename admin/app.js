@@ -764,6 +764,7 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
         if (body.url === editing.url) delete body.url;
         if (body.title === editing.title) delete body.title;
         if (!Object.keys(body).length) { closeDialog(); return; }
+        body.expectedUpdatedAt = editing.updatedAt ?? null;
       }
       const data = await request(path, { method: editing ? "PATCH" : "POST", body: JSON.stringify(body) });
       if (!active()) return;
