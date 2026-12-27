@@ -4,7 +4,7 @@ import { normalizeDomain } from "../edge-functions/_domain-names.js";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { DiskStore } from "./disk-store.mjs";
-import { initialize } from "../edge-functions/_installation.js";
+import { initialize } from "../cloud-functions/api/auth/setup.js";
 import { changeDomain } from "../edge-functions/_domains.js";
 import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -12,7 +12,7 @@ import { resolve } from "node:path";
 import { MemoryStore } from "./memory-store.js";
 import { setStoreFactory } from "../edge-functions/_storage.js";
 import { resetRedirectState } from "../edge-functions/_redirect.js";
-import { createAccount } from "../edge-functions/_accounts.js";
+import { createAccount } from "../cloud-functions/_users.js";
 import { createGroup } from "../edge-functions/_groups.js";
 import { createLink } from "../edge-functions/_links.js";
 

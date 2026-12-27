@@ -1,5 +1,5 @@
-import { hashSecret } from "./_lib.js";
-import { rateKey } from "./_storage.js";
+import { hashSecret } from "../edge-functions/_lib.js";
+import { rateKey } from "../edge-functions/_storage.js";
 
 const MAX_FAILURES = 5;
 const WINDOW_MS = 15 * 60_000;

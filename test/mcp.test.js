@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { startPreview } from "./preview.mjs";
-import { createAccount } from "../edge-functions/_accounts.js";
+import { createAccount } from "../cloud-functions/_users.js";
 import { changeDomain } from "../edge-functions/_domains.js";
 
 test("MCP publishes branded links and rechecks every tool call after revocation", async t => {

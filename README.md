@@ -169,13 +169,14 @@ Every link looks like:
 
 ```text
 admin/                    # Plain HTML, CSS, and browser JavaScript
-cloud-functions/api/      # Node.js: initial setup, login and user administration
+cloud-functions/          # Node.js: initial setup, login, rate limits and user administration
 edge-functions/
   [code].js               # Public redirect (hot path)
-  _redirect.js            # Link cache + coalesced visit counting
+  _redirect.js            # Root and link caches
+  _visit-shards.js        # Durable, coalesced visit counting
   _links.js               # Link logic shared by the admin API and /api/v1
   _storage.js             # Blob keys and reads/writes
-  _ratelimit.js           # Login failure limiter
+  _session.js             # Signed cookies shared with Cloud Functions
   api/auth/*              # Session check and logout
   api/links/*             # Admin (session) API
   api/v1/links/*          # Public (API key) API

@@ -1,8 +1,5 @@
 const encoder = new TextEncoder();
 
-// The __Host- prefix prevents a subdomain from setting a competing session cookie.
-export const COOKIE_NAME = "__Host-edgeshort_session";
-export const SESSION_MAX_AGE = 60 * 60 * 24 * 7;
 const CODE_PATTERN = /^[A-Za-z0-9_-]{1,16}$/;
 const RESERVED_CODES = new Set([
   "admin", "api", "favicon", "faviconico", "robots", "sitemap", "assets",
@@ -36,35 +33,11 @@ export function json(data, status = 200, headers = {}) {
   });
 }
 
-export function methodNotAllowed() {
-  return json({ error: "Method not allowed" }, 405, { Allow: "GET, POST, PATCH, DELETE" });
-}
-
-export function parseCookies(request) {
-  const header = request.headers.get("Cookie") || "";
-  return header.split(";").reduce((cookies, part) => {
-    const index = part.indexOf("=");
-    if (index > 0) cookies[part.slice(0, index).trim()] = part.slice(index + 1).trim();
-    return cookies;
-  }, {});
-}
-
 export function toBase64Url(bytes) {
   let binary = "";
   const array = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   for (let index = 0; index < array.length; index += 1) binary += String.fromCharCode(array[index]);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-
-async function hmac(value, secret) {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  return toBase64Url(await crypto.subtle.sign("HMAC", key, encoder.encode(value)));
 }
 
 export function timingSafeEqual(left, right) {
@@ -79,37 +52,6 @@ export function timingSafeEqual(left, right) {
 
 export async function hashSecret(value) {
   return toBase64Url(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
-}
-
-export async function passwordMatches(supplied, expected) {
-  return timingSafeEqual(await hashSecret(supplied), await hashSecret(expected));
-}
-
-export async function createSession(sessionSecret, username = "admin", version = 1) {
-  const issuedAt = Math.floor(Date.now() / 1000);
-  const nonce = toBase64Url(crypto.getRandomValues(new Uint8Array(18)));
-  const unsigned = [issuedAt, nonce, username, version].join(".");
-  return unsigned + "." + await hmac(unsigned, sessionSecret);
-}
-
-export async function sessionIdentity(request, sessionSecret) {
-  const token = parseCookies(request)[COOKIE_NAME] || "";
-  const parts = token.split(".");
-  // Existing signed three-part sessions were exclusively issued to the site admin.
-  if (![3, 5].includes(parts.length) || !/^\d{10}$/.test(parts[0]) || !/^[A-Za-z0-9_-]{16,}$/.test(parts[1])) return null;
-  const signature = parts.pop();
-  if (!timingSafeEqual(signature, await hmac(parts.join("."), sessionSecret))) return null;
-  const now = Math.floor(Date.now() / 1000);
-  if (+parts[0] > now + 60 || now - Number(parts[0]) > SESSION_MAX_AGE) return null;
-  return { username: parts[2] ?? "admin", version: Number(parts[3] ?? 1) };
-}
-
-export function sessionCookie(value) {
-  return `${COOKIE_NAME}=${value}; Path=/; Max-Age=${SESSION_MAX_AGE}; HttpOnly; Secure; SameSite=Strict`;
-}
-
-export function clearSessionCookie() {
-  return `${COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict`;
 }
 
 export function isCodeShape(input) {

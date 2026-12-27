@@ -10,13 +10,13 @@ import { onRequestPost as createKey } from "../edge-functions/api/api-keys/index
 import { onRequestDelete as revokeKey } from "../edge-functions/api/api-keys/[id].js";
 import { onRequestGet as v1List, onRequestPost as v1Create } from "../edge-functions/api/v1/links/index.js";
 import { onRequestPatch as v1Patch } from "../edge-functions/api/v1/links/[code].js";
-import { createSession, COOKIE_NAME } from "../edge-functions/_lib.js";
+import { createSession, COOKIE_NAME } from "../edge-functions/_session.js";
 
 let store;
 const env = { ADMIN_PASSWORD: "correct horse", SESSION_SECRET: "s".repeat(40) };
 
 
-const { derive } = await import("../edge-functions/_password.js");
+const { derive } = await import("../cloud-functions/_password.js");
 const configuration = { username: "admin", salt: "test-salt", digest: await derive(env.ADMIN_PASSWORD, "test-salt"), sessionSecret: env.SESSION_SECRET };
 
 beforeEach(async () => {

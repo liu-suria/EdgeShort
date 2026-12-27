@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { pbkdf2Sync } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
+import { posix } from "node:path";
+import test from "node:test";
+import { derive } from "../cloud-functions/_password.js";
+
+const root = new URL("../", import.meta.url);
+
+test("runtime imports form a DAG, with password work confined to Cloud", async () => {
+  const graph = new Map();
+  const files = ["middleware.js"];
+  for (const dir of ["edge-functions", "cloud-functions"]) {
+    for (const file of await readdir(new URL(dir, root), { recursive: true })) {
+      if (/\.m?js$/.test(file)) files.push(dir + "/" + file);
+    }
+  }
+  for (const file of files) {
+    const source = await readFile(new URL(file, root), "utf8");
+    const cloud = file.startsWith("cloud-functions/");
+    if (!cloud) assert.doesNotMatch(source, /PBKDF2|deriveBits/, file);
+    if (file !== "edge-functions/_blob.js") assert.doesNotMatch(source, /onlyIfNew|PRECONDITION_FAILED/, file);
+    const dependencies = [];
+    // Runtime files use static ESM only. Include side-effect imports and re-exports.
+    assert.doesNotMatch(source, /\bimport\s*\(/, file);
+    for (const [, specifier] of source.matchAll(/\b(?:from|import)\s*["']([^"']+)["']/g)) {
+      if (specifier === "@edgeone/pages-blob") {
+        assert.equal(file, "edge-functions/_storage.js");
+        continue;
+      }
+      assert.ok(specifier.startsWith("."), file + " imports " + specifier);
+      const target = posix.join(posix.dirname(file), specifier);
+      assert.ok(files.includes(target), file + " imports outside runtime: " + target);
+      if (!cloud) assert.ok(target.startsWith("edge-functions/"), file + " imports " + target);
+      dependencies.push(target);
+    }
+    graph.set(file, dependencies);
+  }
+  const done = new Set();
+  function visit(file, path) {
+    if (done.has(file)) return;
+    assert.ok(!path.includes(file), [...path, file].join(" -> "));
+    for (const dependency of graph.get(file)) visit(dependency, [...path, file]);
+    done.add(file);
+  }
+  for (const file of files) visit(file, []);
+});
+
+test("stored password digests interoperate with PBKDF2-SHA256 at 600,000 rounds", async () => {
+  const password = "fixture-口令";
+  const salt = "test-salt";
+  const expected = pbkdf2Sync(password, salt, 600_000, 32, "sha256").toString("base64url");
+  assert.equal(await derive(password, salt), expected);
+});

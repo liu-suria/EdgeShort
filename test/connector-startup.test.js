@@ -3,7 +3,7 @@ import { PassThrough } from "node:stream";
 import { createInterface } from "node:readline";
 import test from "node:test";
 import { serve } from "../connector/edgeshort.mjs";
-import { createAccount } from "../edge-functions/_accounts.js";
+import { createAccount } from "../cloud-functions/_users.js";
 import { startPreview } from "./preview.mjs";
 
 function latch() {
