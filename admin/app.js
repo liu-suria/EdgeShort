@@ -639,11 +639,14 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     } catch (error) { if (active()) $("#group-error").textContent = error.message; }
     finally { if (active()) button.disabled = false; }
   });
+  // A background save can refresh the account list without changing the displayed fields.
+  let accountFormRevision = null;
   function renderAccountForm() {
     dialogGeneration++;
     $("#save-user").disabled = false;
     const name = $("#managed-user").value;
     const account = state.accounts.find(user => user.username === name);
+    accountFormRevision = account?.revision ?? null;
     $("#account-create-fields").hidden = Boolean(account);
     $("#account-name").required = $("#account-password").required = !account;
     $("#account-name").disabled = $("#account-password").disabled = Boolean(account);
@@ -682,7 +685,7 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     event.preventDefault();
     const account = state.accounts.find(user => user.username === $("#managed-user").value);
     const boxes = [...$("#account-groups").querySelectorAll("input")];
-    const body = account ? { enabled: $("#account-enabled").checked, revision: account.revision }
+    const body = account ? { enabled: $("#account-enabled").checked, revision: accountFormRevision }
       : { username: $("#account-name").value.trim(), password: $("#account-password").value };
     if (!account || boxes.some(box => box.checked !== box.defaultChecked)) {
       body.groups = boxes.filter(box => box.checked).map(box => box.value);

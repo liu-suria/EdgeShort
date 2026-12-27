@@ -1,5 +1,6 @@
 // Run with PW_CORE and CHROME as for test/perf.mjs --browser.
 import assert from "node:assert/strict";
+import { createAccount } from "../cloud-functions/_users.js";
 import { issueApiKey } from "../edge-functions/_api-keys.js";
 import { startPreview } from "./preview.mjs";
 import { COOKIE_NAME, createSession } from "../edge-functions/_session.js";
@@ -49,29 +50,47 @@ try {
   await page.waitForSelector(".api-key-status.revoked");
   check(reads.filter(path => path === "/api/api-keys").length === 1, "key rescan");
   await page.keyboard.press("Escape");
+  await createAccount(app.store, { username: "audit-return", password: "preview-only" });
   await page.click("#users-button");
+  async function disableWhileSwitching(accountPath, afterSwitch) {
+    const accountGate = Promise.withResolvers();
+    await page.route(accountPath, async route => {
+      const response = await route.fetch();
+      await accountGate.promise;
+      await route.fulfill({ response });
+    }, { times: 1 });
+    await page.uncheck("#account-enabled");
+    const pendingAccount = page.waitForRequest(accountPath);
+    await page.click("#save-user");
+    await pendingAccount;
+    await page.selectOption("#managed-user", "");
+    await afterSwitch();
+    const accountDone = page.waitForResponse(accountPath);
+    accountGate.resolve();
+    await (await accountDone).finished();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  }
+  const returningPath = "**/api/users/audit-return";
+  await page.selectOption("#managed-user", "audit-return");
+  await disableWhileSwitching(returningPath, () => page.selectOption("#managed-user", "audit-return"));
+  assert.equal(await page.isChecked("#account-enabled"), true);
+  await page.check('#account-groups input[value="gome"]');
+  const staleSave = page.waitForResponse(returningPath);
+  await page.click("#save-user");
+  const conflict = await staleSave;
+  const stored = await app.store.get("users/audit-return.json");
+  assert.deepEqual({
+    sent: conflict.request().postDataJSON().revision, status: conflict.status(),
+    revision: stored.revision, enabled: stored.enabled, groups: stored.groups,
+  }, { sent: 1, status: 409, revision: 2, enabled: false, groups: [] });
+  await page.selectOption("#managed-user", "");
   await page.fill("#account-name", "audit");
   await page.fill("#account-password", "preview-only");
   await page.click("#save-user");
   await page.waitForFunction(() => document.querySelector("#managed-user").value === "audit");
   check(reads.filter(path => path === "/api/users").length === 1, "user rescan");
   const accountPath = "**/api/users/audit";
-  const accountGate = Promise.withResolvers();
-  await page.route(accountPath, async route => {
-    const response = await route.fetch();
-    await accountGate.promise;
-    await route.fulfill({ response });
-  }, { times: 1 });
-  await page.uncheck("#account-enabled");
-  const pendingAccount = page.waitForRequest(accountPath);
-  await page.click("#save-user");
-  await pendingAccount;
-  await page.selectOption("#managed-user", "");
-  await page.fill("#account-name", "draft");
-  const accountDone = page.waitForResponse(accountPath);
-  accountGate.resolve();
-  await (await accountDone).finished();
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await disableWhileSwitching(accountPath, () => page.fill("#account-name", "draft"));
   check(await page.inputValue("#account-name") === "draft", "account draft overwritten");
   await page.selectOption("#managed-user", "audit");
   check(!await page.isChecked("#account-enabled"), "saved account missing");
