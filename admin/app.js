@@ -224,13 +224,26 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
   }
   window.addEventListener("focus", refreshIdentity);
   window.setInterval(() => { if (!document.hidden && state.user?.role === "member") refreshIdentity(); }, 15000);
+  // A reopened dialog can show the same resource while an older save is pending.
+  let dialogGeneration = 0;
+  function showDialog(dialog) {
+    dialogGeneration++;
+    dialog.showModal();
+  }
+  function guardDialog(dialog, sameResource) {
+    const generation = dialogGeneration;
+    return () => dialog.open && dialogGeneration === generation && sameResource();
+  }
   function openDialog(link = null) {
     state.editing = link; state.expiryDirty = false;
     el.linkForm.reset(); el.linkError.textContent = "";
     el.dialogEyebrow.textContent = link ? t("editLink") : t("newLink"); el.dialogTitle.textContent = link ? t("editShortLink") : t("createShortLink"); el.save.textContent = link ? t("saveChanges") : t("newLink");
     $("#link-group").value = link?.group ?? (state.groupFilter === "*" ? (state.user.role === "admin" ? "" : state.groups[0]?.name) : state.groupFilter); updatePrefix(); el.code.value = link?.code || ""; el.code.required = Boolean(link); el.codeOptional.hidden = Boolean(link); el.codeHelp.textContent = link ? t("editCodeHelp") : t("codeHelp");
     if (link) { el.url.value = link.url; el.title.value = link.title || ""; el.expiresAt.value = remainingDays(link.expiresAt); }
-    el.dialog.showModal(); setTimeout(() => el.url.focus(), 0);
+    el.save.disabled = false;
+    showDialog(el.dialog);
+    const active = guardDialog(el.dialog, () => state.editing === link);
+    setTimeout(() => { if (active()) el.url.focus(); }, 0);
   }
   function closeDialog() { el.dialog.close(); }
   function renderApiExample() {
@@ -375,7 +388,7 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     el.apiBaseUrl.textContent = origin() + "/api/v1";
     $("#mcp-endpoint").textContent = origin() + "/api/mcp";
     renderApiExample();
-    el.apiDialog.showModal();
+    showDialog(el.apiDialog);
     try {
       const { keys } = await request("/api/api-keys");
       if (!apiActive(view)) return;
@@ -511,7 +524,7 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     groupExpiryDirty = false;
     $("#group-days").value = remainingDays(group.expiresAt);
     $("#group-expiry-error").textContent = "";
-    $("#expiry-dialog").showModal();
+    showDialog($("#expiry-dialog"));
   });
   $("#cancel-expiry").addEventListener("click", () => $("#expiry-dialog").close());
   $("#group-expiry-form").addEventListener("submit", async event => {
@@ -519,11 +532,13 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     const name = state.groupFilter;
     if (!groupExpiryDirty) return $("#expiry-dialog").close();
     const days = $("#group-days").value;
+    const active = guardDialog($("#expiry-dialog"), () => state.groupFilter === name);
     try {
       const data = await request("/api/groups/" + name, { method: "PATCH", body: JSON.stringify({ expiresAt: days ? Number(days) : null }) });
+      if (!active()) return;
       state.groups = state.groups.map(group => group.name === name ? data.group : group);
       $("#expiry-dialog").close(); renderGroups(); showToast(t("updatedToast"));
-    } catch (error) { $("#group-expiry-error").textContent = error.message; }
+    } catch (error) { if (active()) $("#group-expiry-error").textContent = error.message; }
   });
   $("#link-group").addEventListener("change", updatePrefix);
   function selectGroup(tab) {
@@ -563,11 +578,12 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
   }
   $("#group-domain").addEventListener("click", async () => {
     if (state.user?.role !== "admin" || !state.groups.some(group => group.name === state.groupFilter)) return;
-    $("#domain-form").reset(); $("#domain-error").textContent = ""; renderDomain(); $("#domain-dialog").showModal();
+    $("#domain-form").reset(); $("#domain-error").textContent = ""; renderDomain(); showDialog($("#domain-dialog"));
   });
   $("#close-domain").addEventListener("click", () => $("#domain-dialog").close());
   async function domainAction(action) {
     const group = state.groups.find(item => item.name === state.groupFilter);
+    const active = guardDialog($("#domain-dialog"), () => state.groupFilter === group.name);
     const selected = action === "unbind" ? group.domain?.active : group.domain?.pending;
     const body = { action };
     if (action === "configure") {
@@ -581,9 +597,10 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     }
     try {
       await request("/api/groups/" + group.name + "/domain", { method: "POST", body: JSON.stringify(body) });
+      if (!active()) return;
       $("#domain-error").textContent = ""; $("#domain-name").value = "";
-      await loadLinks(); renderDomain();
-    } catch (error) { $("#domain-error").textContent = error.message; }
+      await loadLinks(); if (active()) renderDomain();
+    } catch (error) { if (active()) $("#domain-error").textContent = error.message; }
   }
   $("#domain-form").addEventListener("submit", event => { event.preventDefault(); domainAction("configure"); });
   $("#approve-domain").addEventListener("click", () => domainAction("approve"));
@@ -592,12 +609,13 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
   $("#clear-default").addEventListener("click", () => {
     if (confirm(t("confirmClear", { group: state.groupFilter }))) changeDefault(state.groupFilter, null);
   });
-  $("#new-group").addEventListener("click", () => { $("#group-form").reset(); $("#group-error").textContent = ""; $("#group-preview").textContent = shortUrl("gome"); $("#group-dialog").showModal(); $("#group-name").focus(); });
+  $("#new-group").addEventListener("click", () => { $("#group-form").reset(); $("#group-form button[type=submit]").disabled = false; $("#group-error").textContent = ""; $("#group-preview").textContent = shortUrl("gome"); showDialog($("#group-dialog")); $("#group-name").focus(); });
   $("#cancel-group").addEventListener("click", () => $("#group-dialog").close());
-  $("#group-name").addEventListener("input", event => { $("#group-preview").textContent = shortUrl(event.target.value); });
+  $("#group-name").addEventListener("input", event => { $("#group-form button[type=submit]").disabled = false; $("#group-preview").textContent = shortUrl(event.target.value); });
   $("#group-form").addEventListener("submit", async event => {
     event.preventDefault();
     const name = $("#group-name").value;
+    const active = guardDialog($("#group-dialog"), () => $("#group-name").value === name);
     const button = event.currentTarget.querySelector("button[type=submit]");
     button.disabled = true;
     const create = body => request("/api/groups", { method: "POST", body: JSON.stringify(body) });
@@ -605,20 +623,24 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
       let data;
       try { data = await create({ name }); }
       catch (error) {
+        if (!active()) return;
         if (error.status !== 409 || error.details?.reason !== "root_exists") throw error;
         if (!confirm(t("confirmUpgrade", { name }) + "\n" + error.details.url)) return;
         data = await create({ name, upgradeRoot: true, expectedRoot: error.details });
       }
+      if (!active()) return;
       listFailed = false; listRequest++; resetPages();
       state.groups = [...state.groups.filter(group => group.name !== name), data.group].sort((a,b) => a.name.localeCompare(b.name));
       state.groupFilter = name; state.links = []; el.search.value = ""; displayedQuery = pageKey();
       $("#group-dialog").close(); renderGroups(); renderLinks(); setLoading(false);
       // A freshly created group is empty; upgrades already have a home member.
       if (data.group.defaultCode) loadLinks();
-    } catch (error) { $("#group-error").textContent = error.message; }
-    finally { button.disabled = false; }
+    } catch (error) { if (active()) $("#group-error").textContent = error.message; }
+    finally { if (active()) button.disabled = false; }
   });
   function renderAccountForm() {
+    dialogGeneration++;
+    $("#save-user").disabled = false;
     const name = $("#managed-user").value;
     const account = state.accounts.find(user => user.username === name);
     $("#account-create-fields").hidden = Boolean(account);
@@ -637,17 +659,21 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
       label.append(box, group); return label;
     }));
   }
-  async function loadAccounts(selected = "") {
-    const data = await request("/api/users");
-    state.accounts = data.users;
-    $("#managed-user").replaceChildren(new Option(t("createUser"), ""), ...data.users.map(user =>
+  function renderAccounts(selected = "") {
+    $("#managed-user").replaceChildren(new Option(t("createUser"), ""), ...state.accounts.map(user =>
       new Option(user.username + (user.enabled ? "" : " · " + t("disabled")), user.username)));
     $("#managed-user").value = selected;
     renderAccountForm();
   }
   $("#users-button").addEventListener("click", async () => {
-    try { await loadAccounts(); $("#users-dialog").showModal(); }
-    catch (error) { showToast(error.message); }
+    const view = ++dialogGeneration;
+    try {
+      const data = await request("/api/users");
+      if (view !== dialogGeneration) return;
+      state.accounts = data.users;
+      renderAccounts();
+      showDialog($("#users-dialog"));
+    } catch (error) { if (view === dialogGeneration) showToast(error.message); }
   });
   $("#managed-user").addEventListener("change", renderAccountForm);
   $("#close-users").addEventListener("click", () => $("#users-dialog").close());
@@ -660,14 +686,18 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     if (!account || boxes.some(box => box.checked !== box.defaultChecked)) {
       body.groups = boxes.filter(box => box.checked).map(box => box.value);
     }
+    const active = guardDialog($("#users-dialog"), () => $("#managed-user").value === (account?.username ?? ""));
     $("#save-user").disabled = true;
     try {
       const data = await request(account ? "/api/users/" + account.username : "/api/users", {
         method: account ? "PATCH" : "POST", body: JSON.stringify(body),
       });
-      await loadAccounts(data.user.username); showToast(t("updatedToast"));
-    } catch (error) { $("#account-error").textContent = error.message; }
-    finally { $("#save-user").disabled = false; }
+      if (!active()) return;
+      state.accounts = [...state.accounts.filter(user => user.username !== data.user.username), data.user]
+        .sort((a, b) => a.username.localeCompare(b.username));
+      renderAccounts(data.user.username); showToast(t("updatedToast"));
+    } catch (error) { if (active()) $("#account-error").textContent = error.message; }
+    finally { if (active()) $("#save-user").disabled = false; }
   });
   function showSetup(needsProof) {
     showLogin();
@@ -725,8 +755,9 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
     const body = { url: el.url.value, title: el.title.value, group: $("#link-group").value, code: el.code.value.trim() };
     if (!state.editing || state.expiryDirty) body.expiresAt = expiryDays ? Number(expiryDays) : "";
     const path = state.editing ? `/api/links/${state.editing.path.split("/").map(encodeURIComponent).join("/")}` : "/api/links";
+    const editing = state.editing;
+    const active = guardDialog(el.dialog, () => state.editing === editing);
     try {
-      const editing = state.editing;
       if (editing) {
         if (body.code === editing.code) delete body.code;
         if (body.group === editing.group) delete body.group;
@@ -735,6 +766,7 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
         if (!Object.keys(body).length) { closeDialog(); return; }
       }
       const data = await request(path, { method: editing ? "PATCH" : "POST", body: JSON.stringify(body) });
+      if (!active()) return;
       closeDialog();
       const saved = data.link;
       const needle = searchTerm(el.search.value);
@@ -757,7 +789,7 @@ import { comparePageOrder, DASHBOARD_PAGE_SIZE, matchesSearch, searchTerm } from
       showToast(editing ? t("updatedToast") : t("created"));
       if (!editing) copy(saved.shortUrl);
     }
-    catch (error) { el.linkError.textContent = error.message; } finally { el.save.disabled = false; }
+    catch (error) { if (active()) el.linkError.textContent = error.message; } finally { if (active()) el.save.disabled = false; }
   });
   el.apiKeyForm.addEventListener("submit", async (event) => {
     event.preventDefault(); el.generateApiKey.disabled = true;
