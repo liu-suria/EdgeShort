@@ -1,6 +1,6 @@
 import { groupHandlers } from "./_groups.js";
 import { linkHandlers } from "./_links.js";
-import { json } from "./_lib.js";
+import { isObject, json } from "./_lib.js";
 
 const group = { type: "string", description: "Group name. Only an administrator can use the root namespace (empty string)." };
 const code = { type: "string", description: "A single short code, without a slash.", minLength: 1 };
@@ -19,8 +19,6 @@ export const tools = [
   { name: "update_link", description: "Change the destination, remark or expiry of an existing link. Omitted fields are preserved.", inputSchema: schema({ group, code, url, title, expiresAt }, ["group", "code"]) },
   { name: "set_group_default", description: "Set the group's default to an active member, or pass null to clear it.", inputSchema: schema({ group, defaultCode: { type: ["string", "null"] } }, ["group", "defaultCode"]) },
 ];
-
-const isObject = value => value !== null && typeof value === "object" && !Array.isArray(value);
 
 // Validate the advertised input schema before passing data to the shared business handlers.
 function validArguments({ properties, required }, args) {

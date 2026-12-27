@@ -1,16 +1,12 @@
 import { requireApiKey } from "../../_api.js";
-import { json } from "../../_lib.js";
-import { isPlatformHost } from "../../_domain-names.js";
+import { isJsonRequest, isObject, json } from "../../_lib.js";
+import { isPlatformRequest } from "../../_domain-names.js";
 import { tools, callTool } from "../../_mcp-tools.js";
 
 const versions = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const failure = (id, code, message, status = 200) => json({ jsonrpc: "2.0", id, error: { code, message } }, status);
-const isObject = value => value !== null && typeof value === "object" && !Array.isArray(value);
-
 function checkOrigin(request) {
-  const url = new URL(request.url);
-  const origin = request.headers.get("Origin");
-  if (!isPlatformHost(url.hostname) || (origin !== null && origin !== url.origin)) return json({ error: "Origin not allowed" }, 403);
+  if (!isPlatformRequest(request)) return json({ error: "Origin not allowed" }, 403);
 }
 
 export function onRequestGet({ request }) {
@@ -26,7 +22,7 @@ export async function onRequestPost(context) {
   if (identity.response) return identity.response;
   const version = request.headers.get("MCP-Protocol-Version");
   if (version !== null && !versions.includes(version)) return failure(null, -32600, "Unsupported MCP protocol version", 400);
-  if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") return failure(null, -32600, "Expected application/json", 415);
+  if (!isJsonRequest(request)) return failure(null, -32600, "Expected application/json", 415);
   if (Number(request.headers.get("Content-Length")) > 16384) return failure(null, -32600, "Request too large", 413);
   const body = await request.text();
   if (body.length > 16384) return failure(null, -32600, "Request too large", 413);

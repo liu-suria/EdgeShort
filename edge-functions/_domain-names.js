@@ -3,6 +3,12 @@ export function isPlatformHost(hostname) {
   return ["vyu.cc", "667989.xyz", "127.0.0.1", "localhost"].includes(hostname.toLowerCase());
 }
 
+export function isPlatformRequest(request) {
+  const url = new URL(request.url);
+  const origin = request.headers.get("Origin");
+  return isPlatformHost(url.hostname) && (origin === null || origin === url.origin);
+}
+
 export function normalizeDomain(input, local = false) {
   if (typeof input !== "string") return null;
   const name = input.trim().toLowerCase().replace(/\.$/, "");

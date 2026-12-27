@@ -34,7 +34,7 @@ export const visitsKey = code => "visits/" + pathFile(code);
 export const groupIndexKey = name => groupPrefix + name + ".json";
 export const userPrefix = "users/";
 export const userKey = name => userPrefix + name + ".json";
-export const apiKeyKey = id => apiKeyPrefix + id + ".json";
+const apiKeyKey = id => apiKeyPrefix + id + ".json";
 export const usageKey = (id) => `api-key-usage/${id}.json`;
 export const rateKey = (id) => `ratelimit/${id}.json`;
 
@@ -156,6 +156,7 @@ export async function getApiKey(store, id) {
 
 export async function saveNewApiKey(store, record) {
   if (await writeIfNew(store, apiKeyKey(record.id), record)) return true;
+  if (record.source === "device") return false;
   const saved = await getApiKey(store, record.id);
   return saved?.hash === record.hash && saved.owner === record.owner;
 }

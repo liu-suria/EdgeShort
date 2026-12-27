@@ -1,6 +1,7 @@
 import { liveIdentity } from "./_accounts.js";
-import { API_KEY_FORMAT, hashSecret, json, timingSafeEqual } from "./_lib.js";
-import { getApiKey, getLinkStore, listApiKeys, usageKey } from "./_storage.js";
+import { findKey } from "./_api-keys.js";
+import { json } from "./_lib.js";
+import { getLinkStore, usageKey } from "./_storage.js";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -23,18 +24,6 @@ function apiToken(request) {
   const authorization = request.headers.get("Authorization") || "";
   const bearer = authorization.match(/^Bearer\s+([^\s]+)$/i)?.[1];
   return bearer || request.headers.get("X-API-Key") || "";
-}
-
-async function findKey(store, token) {
-  const tokenHash = await hashSecret(token);
-  const match = (candidate) => candidate && !candidate.revokedAt && typeof candidate.hash === "string" && timingSafeEqual(candidate.hash, tokenHash);
-  const id = token.match(API_KEY_FORMAT)?.[1];
-  if (id) {
-    const key = await getApiKey(store, id);
-    return match(key) ? key : null;
-  }
-  // Keys issued before ids were embedded in the token: fall back to a scan.
-  return (await listApiKeys(store)).find(match) || null;
 }
 
 // lastUsedAt goes to its own blob and is throttled, so authenticating never

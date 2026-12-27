@@ -1,9 +1,10 @@
+import { issueApiKey, keyOwner, makeApiKeyId } from "./_api-keys.js";
 import { writeIfNew } from "./_blob.js";
 import { liveIdentity, requireAuth } from "./_accounts.js";
 import { getInstallation } from "./_installation.js";
-import { isPlatformHost } from "./_domain-names.js";
-import { apiKeyKey, getLinkStore } from "./_storage.js";
-import { clientIp, hashSecret, json, makeApiKey, makeApiKeyId, readJson, timingSafeEqual, toBase64Url } from "./_lib.js";
+import { isPlatformRequest } from "./_domain-names.js";
+import { getLinkStore } from "./_storage.js";
+import { clientIp, hashSecret, json, isJsonRequest, readJson, timingSafeEqual, toBase64Url } from "./_lib.js";
 
 const lifetime = 300_000;
 const interval = 5;
@@ -12,7 +13,7 @@ const strong = { type: "json", consistency: "strong" };
 const bucket = () => Math.floor(Date.now() / lifetime);
 const prefix = (slot) => "device-pairs/" + String(slot).padStart(12, "0") + "/";
 const reject = (error, status = 400) => json({ error }, status);
-const codeShape = /^[A-HJ-NP-Z2-9]{8}$/;
+const codeShape = new RegExp("^[" + alphabet + "]{8}$");
 
 // Use atomic tickets per IP and five-minute window, including across isolates.
 async function allow(store, slot, ip, operation, maximum) {
@@ -39,7 +40,7 @@ function normalizeCode(value) {
 async function lookup(store, code) {
   if (!codeShape.test(code)) return null;
   const now = bucket();
-  const slot = [now, now - 1].find((n) => alphabet[n % 32] === code[0]);
+  const slot = [now, now - 1].find((n) => alphabet[n % alphabet.length] === code[0]);
   if (slot === undefined) return null;
   const path = prefix(slot) + code;
   const request = await store.get(path, strong);
@@ -58,7 +59,7 @@ async function start(store, context, body) {
   const slot = bucket();
   if (!(await allow(store, slot, clientIp(context.request), "start", 6))) return reject("slow_down", 429);
   const bytes = crypto.getRandomValues(new Uint8Array(7));
-  const code = alphabet[slot % 32] + Array.from(bytes, (n) => alphabet[n % 32]).join("");
+  const code = alphabet[slot % alphabet.length] + Array.from(bytes, (n) => alphabet[n % alphabet.length]).join("");
   const proof = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
   const id = makeApiKeyId();
   const request = {
@@ -87,7 +88,7 @@ async function inspectOrDecide(store, context, body, user) {
   const code = normalizeCode(body.user_code);
   const pair = await lookup(store, code);
   if (!pair) {
-    if (!(await allow(store, bucket(), user.owner ?? user.username, "invalid", 8)))
+    if (!(await allow(store, bucket(), keyOwner(user), "invalid", 8)))
       return reject("slow_down", 429);
     return reject("invalid_or_expired_code", 404);
   }
@@ -106,7 +107,7 @@ async function inspectOrDecide(store, context, body, user) {
   }
   if (!["approve", "deny"].includes(body.action)) return reject("invalid_action");
   if (body.pairId !== pair.request.id) return reject("lookup_again", 409);
-  if (!(await writeIfNew(store, decisionKey, { action: body.action, owner: user.owner ?? user.username })))
+  if (!(await writeIfNew(store, decisionKey, { action: body.action, owner: keyOwner(user) })))
     return reject("already_decided", 409);
   return json({ status: body.action === "approve" ? "approved" : "denied" });
 }
@@ -114,7 +115,7 @@ async function inspectOrDecide(store, context, body, user) {
 async function exchange(store, body) {
   const match =
     typeof body.device_code === "string" &&
-    /^([A-HJ-NP-Z2-9]{8})\.([A-Za-z0-9_-]{43})$/.exec(body.device_code);
+    /^([^.]{8})\.([A-Za-z0-9_-]{43})$/.exec(body.device_code);
   const pair = match && (await lookup(store, match[1]));
   if (!pair || !timingSafeEqual(await hashSecret(match[2]), pair.request.proofHash))
     return reject("invalid_or_expired_device");
@@ -123,36 +124,17 @@ async function exchange(store, body) {
   if (decision.action !== "approve" || !(await liveIdentity(store, decision.owner)))
     return reject("access_denied", 403);
   if (Date.now() >= pair.request.expires) return reject("expired_token");
-  const id = pair.request.id;
-  const { value } = makeApiKey(id);
-  const record = {
-    id,
-    owner: decision.owner,
-    source: "device",
-    name: pair.request.clientName,
-    prefix: value.slice(0, 12),
-    hash: await hashSecret(value),
-    createdAt: new Date().toISOString(),
-    lastUsedAt: null,
-    revokedAt: null,
-  };
-  // This insert IS redemption: simultaneous polls cannot create two credentials
-  // and a later poll cannot revive a revoked key.
-  if (!(await writeIfNew(store, apiKeyKey(id), record))) return reject("already_redeemed", 409);
-  return json({ access_token: value, token_type: "Bearer", key_id: id });
+  if (!pair.request.id) return reject("invalid_or_expired_device");
+  const key = await issueApiKey(store, decision.owner, pair.request.clientName, { deviceId: pair.request.id });
+  if (!key) return reject("already_redeemed", 409);
+  return json({ access_token: key.value, token_type: "Bearer", key_id: key.id });
 }
 
 export function deviceHandler(operation) {
   return async (context) => {
-    const { request } = context,
-      url = new URL(request.url);
-    if (
-      !isPlatformHost(url.hostname) ||
-      (request.headers.has("Origin") && request.headers.get("Origin") !== url.origin)
-    )
-      return reject("origin_denied", 403);
-    if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json")
-      return reject("expected_json", 415);
+    const { request } = context;
+    if (!isPlatformRequest(request)) return reject("origin_denied", 403);
+    if (!isJsonRequest(request)) return reject("expected_json", 415);
     try {
       const store = getLinkStore();
       if (operation === "authorize") {

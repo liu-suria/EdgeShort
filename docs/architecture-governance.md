@@ -25,6 +25,7 @@
 
 1. 存储。统一条件创建与锁释放，只把 SDK 条件冲突映射成占用。路径锁仍用 ISO 时间，账号和域名锁仍用毫秒。存储层封装分页前缀、根筛选、并发上限及目录键。旧数据无需迁移。
 2. 运行时。Cloud 独占口令派生、登录限流和成员写入。Edge 共享签名 Cookie 格式和实时身份查询。静态检查覆盖模块循环、反向依赖及 SDK 入口，独立实现验证口令摘要互操作。
+3. Key。手动与配对共用生成、查找、脱敏和 owner 规则。设备兑换冲突一律失败，手动写入保留同一记录的重试识别。MCP 与配对共用来源和 JSON 媒体类型检查，各自保留协议错误格式。
 
 ## 验证记录
 
@@ -33,10 +34,11 @@
 - 基线 · t3-gcp-tw-8c · 47/47 · `t3-remote-test --medium "hostname && npm ci --ignore-scripts && node --test test/{accounts,installation,groups,domains,edgeshort,mcp,agent-guide}.test.js"`
 - 存储 · t3-gcp-tw-8c · 28/28 · `t3-remote-test --medium "hostname && node --test test/{blob,accounts,groups,domains,installation,link-page,pairing,reliability}.test.js"`
 - auth · YD-1380 · 39/39 · `t3-remote-test --medium "hostname && node --test test/{architecture,installation,accounts,edgeshort,mcp,connector-startup}.test.js"`
+- keys · YD-1380 · 36/36 · `t3-remote-test --medium "hostname && node --test test/{api-keys,pairing,mcp,accounts,edgeshort,connector-startup}.test.js"`
 
 ## 待办
 
-- P1 合并手动与配对 Key 的记录构造、来源校验、短码与过期规则、发布地址及计数投影。
+- P1 合并短码与过期规则、发布地址及计数投影。
 - P2 校验静态表单、设计色、错误页、API 描述、指南和部署头的契约。
 
 ## Pending User Decisions

@@ -172,21 +172,10 @@ export function makeRecordId() {
   return toBase64Url(crypto.getRandomValues(new Uint8Array(18)));
 }
 
-// New keys look like `esk_<16 hex id>.<secret>`; the id lets authentication
-// load exactly one record instead of scanning every key.
-export const API_KEY_FORMAT = /^esk_([0-9a-f]{16})\.[A-Za-z0-9_-]{43}$/;
+export const isObject = value => value !== null && typeof value === "object" && !Array.isArray(value);
 
-export function makeApiKeyId() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-export function makeApiKey(id = makeApiKeyId()) {
-  return { id, value: `esk_${id}.${toBase64Url(crypto.getRandomValues(new Uint8Array(32)))}` };
-}
-
-export function normaliseApiKeyName(input) {
-  const name = String(input || "").trim().slice(0, 48);
-  return name || "Default API key";
+export function isJsonRequest(request) {
+  return request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() === "application/json";
 }
 
 export async function readJson(request) {
@@ -196,7 +185,7 @@ export async function readJson(request) {
   if (body.length > 10_240) throw new HttpError(413, "Request body is too large");
   try {
     const data = JSON.parse(body || "{}");
-    if (!data || Array.isArray(data) || typeof data !== "object") throw new Error();
+    if (!isObject(data)) throw new Error();
     return data;
   } catch {
     throw new HttpError(400, "Invalid JSON request body");
