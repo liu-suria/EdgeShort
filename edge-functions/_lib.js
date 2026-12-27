@@ -64,7 +64,7 @@ export function makeRecordId() {
 
 export const isObject = value => value !== null && typeof value === "object" && !Array.isArray(value);
 
-export function isJsonRequest(request) {
+export function hasJsonContentType(request) {
   return request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() === "application/json";
 }
 

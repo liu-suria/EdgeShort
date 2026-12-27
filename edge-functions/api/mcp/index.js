@@ -1,5 +1,5 @@
 import { requireApiKey } from "../../_api.js";
-import { isJsonRequest, isObject, json } from "../../_lib.js";
+import { hasJsonContentType, isObject, json } from "../../_lib.js";
 import { isPlatformRequest } from "../../_domain-names.js";
 import { tools, callTool } from "../../_mcp-tools.js";
 
@@ -22,7 +22,7 @@ export async function onRequestPost(context) {
   if (identity.response) return identity.response;
   const version = request.headers.get("MCP-Protocol-Version");
   if (version !== null && !versions.includes(version)) return failure(null, -32600, "Unsupported MCP protocol version", 400);
-  if (!isJsonRequest(request)) return failure(null, -32600, "Expected application/json", 415);
+  if (!hasJsonContentType(request)) return failure(null, -32600, "Expected application/json", 415);
   if (Number(request.headers.get("Content-Length")) > 16384) return failure(null, -32600, "Request too large", 413);
   const body = await request.text();
   if (body.length > 16384) return failure(null, -32600, "Request too large", 413);

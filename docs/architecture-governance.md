@@ -29,6 +29,7 @@
 4. 短链。`_link-model.js` 统一短码、分组、路径和有效期。`_publication.js` 统一记录到公开响应的转换。访客与列表读取域名注册表时不加载域名管理处理器。列表和详情复用计数合并，保留各自的故障策略。
 5. 管理台。公开、无依赖的 `link-query.js` 供静态 ES 模块与 Edge 共用。关键词跨 URL 和备注时，原就地编辑会错误隐藏匹配行。统一搜索、文件名顺序和首屏条数，保留无需重新拉取整页的更新方式。
 6. 跨入口契约。静态表单、OpenAPI 与运行时对照字段和范围，指南与路由对照操作集合，MCP 对照列表参数。首页是共享颜色的基准，错误页保持内联以支持品牌域名。管理台保留独立的浅色对比度。CI 同时检查错误响应、全站安全头及管理页缓存。
+7. Makers 路由发现。构建器按文本匹配 `onRequest`，可能把工具函数识别为入口。JSON 媒体类型检查改名为 `hasJsonContentType`。架构测试扫描 Edge、Cloud 和共用查询模块，要求匹配到的标识符是当前模块导出的方法处理器或通用处理器。
 
 ## 验证记录
 
@@ -44,6 +45,8 @@
 
 - contracts · Ubuntu-YD7989 · 5/5 · `t3-remote-test --light "hostname && node --test test/{contracts,agent-guide}.test.js"`
 - 收尾 · YD-1380 · 68/68，HA 通过 · `t3-remote-test --heavy "hostname && npm test && npm run test:ha"`。强制重启后保留 10 次访问，双进程并发 20 次再由存活进程处理 1 次，恢复 11 个逐项校验的对象。旧会话、口令、Key、授权及跳转均通过。
+- 终审修复 · YD-1380 · 改名前 `t3-remote-test --light "hostname && node --test --test-name-pattern=Makers test/architecture.test.js"` 命中 `_lib.js` 的误匹配。改名后 `t3-remote-test --light "hostname && npm test"` 通过 69/69。
+- Makers 构建对照 · YD-1380 · `t3-remote-test --medium "hostname && bash .makers-r1/build.sh"`。临时脚本在三个独立副本执行 `edgeone makers build`（CLI 1.7.15），比较输出的 `edge-functions/config.json` 路由表达式集合和 `index.js` 中的 `pagesFunctionResponse = onRequest;` 次数。主线 `2679052` 为 22 条、0 次，修复前 `bc2d10a` 为 24 条、6 次，修复后为 22 条、0 次，与主线集合一致。误生成的 `^/_lib$` 和 `^/_pairing$` 已消失。
 
 浏览器脚本与 Playwright 为本次远程临时夹具。常驻回归用例见 `test/link-page.test.js`，使用相同的跨字段关键词 `fixture demo`。
 

@@ -4,7 +4,7 @@ import { liveIdentity, requireAuth } from "./_accounts.js";
 import { getInstallation } from "./_installation.js";
 import { isPlatformRequest } from "./_domain-names.js";
 import { getLinkStore } from "./_storage.js";
-import { clientIp, hashSecret, json, isJsonRequest, readJson, timingSafeEqual, toBase64Url } from "./_lib.js";
+import { clientIp, hashSecret, hasJsonContentType, json, readJson, timingSafeEqual, toBase64Url } from "./_lib.js";
 
 const lifetime = 300_000;
 const interval = 5;
@@ -134,7 +134,7 @@ export function deviceHandler(operation) {
   return async (context) => {
     const { request } = context;
     if (!isPlatformRequest(request)) return reject("origin_denied", 403);
-    if (!isJsonRequest(request)) return reject("expected_json", 415);
+    if (!hasJsonContentType(request)) return reject("expected_json", 415);
     try {
       const store = getLinkStore();
       if (operation === "authorize") {

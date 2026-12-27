@@ -7,14 +7,30 @@ import { derive } from "../cloud-functions/_password.js";
 
 const root = new URL("../", import.meta.url);
 
-test("runtime imports form a DAG, with password work confined to Cloud", async () => {
-  const graph = new Map();
-  const files = ["middleware.js", "link-query.js", "admin/app.js"];
-  for (const dir of ["edge-functions", "cloud-functions"]) {
-    for (const file of await readdir(new URL(dir, root), { recursive: true })) {
-      if (/\.m?js$/.test(file)) files.push(dir + "/" + file);
+const functions = [];
+for (const dir of ["edge-functions", "cloud-functions"]) {
+  for (const file of await readdir(new URL(dir, root), { recursive: true })) {
+    if (/\.m?js$/.test(file)) functions.push(dir + "/" + file);
+  }
+}
+
+test("Makers handler markers only occur as names of exported handlers", async () => {
+  // Makers scans bundled text without checking the start of the identifier.
+  for (const file of [...functions, "link-query.js"]) {
+    const url = new URL(file, root);
+    const names = (await readFile(url, "utf8")).match(/[\w$]*onRequest[\w$]*/g);
+    if (!names) continue;
+    const handlers = await import(url);
+    for (const name of new Set(names)) {
+      assert.match(name, /^onRequest(?:Get|Post|Put|Patch|Delete|Head|Options)?$/, file + ": " + name);
+      assert.equal(typeof handlers[name], "function", file + " must export " + name);
     }
   }
+});
+
+test("runtime imports form a DAG, with password work confined to Cloud", async () => {
+  const graph = new Map();
+  const files = ["middleware.js", "link-query.js", "admin/app.js", ...functions];
   for (const file of files) {
     const source = await readFile(new URL(file, root), "utf8");
     const cloud = file.startsWith("cloud-functions/");
