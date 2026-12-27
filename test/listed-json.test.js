@@ -3,7 +3,9 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 import { MemoryStore } from "./memory-store.js";
 import { listLinks } from "../edge-functions/_link-page.js";
-import { withVisitCount, setStoreFactory } from "../edge-functions/_storage.js";
+import { withVisitCount, listApiKeys, setStoreFactory } from "../edge-functions/_storage.js";
+import { findKey } from "../edge-functions/_api-keys.js";
+import { hashSecret } from "../edge-functions/_lib.js";
 import { onRequestHead } from "../edge-functions/[code].js";
 import { resetRedirectState } from "../edge-functions/_redirect.js";
 
@@ -104,4 +106,17 @@ test("missing, weak and mismatched validators never seed a later hit", async () 
     await page(store, ["team"]);
     assert.equal(store.reads, 3);
   }
+});
+
+test("legacy authentication ignores usage while management keeps it and revocation stays live", async () => {
+  const store = new MemoryStore();
+  const token = "legacy-fixture-token-0123";
+  const record = { id: "old", owner: "admin", hash: await hashSecret(token) };
+  await store.setJSON("api-keys/old.json", record);
+  await store.setJSON("api-key-usage/old.json", { at: "2026-10-01" });
+  assert.equal((await findKey(store, token)).id, "old");
+  assert.equal(store.reads, 1);
+  assert.equal((await listApiKeys(store, "admin"))[0].lastUsedAt, "2026-10-01");
+  await store.setJSON("api-keys/old.json", { ...record, revokedAt: "2026-10-02" });
+  assert.equal(await findKey(store, token), null);
 });

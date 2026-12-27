@@ -183,12 +183,13 @@ export async function saveApiKey(store, record) {
   await store.setJSON(apiKeyKey(record.id), record);
 }
 
-export async function listApiKeys(store, owner) {
+export async function listApiKeys(store, owner, { includeUsage = true } = {}) {
   const keys = await listKeys(store, apiKeyPrefix);
   const records = await mapLimit(keys, READ_CONCURRENCY, async (key) => {
     const record = asObject(await store.get(key, { type: "json", consistency: "strong" }));
     if (!record || (owner !== undefined && (record.owner ?? "admin") !== owner)) return null;
-    // A broken usage blob must never block authentication.
+    if (!includeUsage) return record;
+    // Usage is best-effort display data.
     const usage = asObject(await store.get(usageKey(record.id), { type: "json", consistency: "strong" }).catch(() => null));
     return { ...record, lastUsedAt: usage?.at || record.lastUsedAt || null };
   });

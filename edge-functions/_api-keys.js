@@ -51,5 +51,5 @@ export async function findKey(store, token) {
     return match(key) ? key : null;
   }
   // Keys issued before ids were embedded in the token: fall back to a scan.
-  return (await listApiKeys(store)).find(match) || null;
+  return (await listApiKeys(store, undefined, { includeUsage: false })).find(match) || null;
 }
