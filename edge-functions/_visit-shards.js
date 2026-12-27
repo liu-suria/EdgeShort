@@ -16,7 +16,7 @@ export function recordVisit(store, link) {
   let writer = links.get(id);
   if (!writer) {
     if (links.size >= MAX_LOCAL_LINKS) links.delete(links.keys().next().value);
-    writer = { key: shardPrefix(id) + crypto.randomUUID() + ".json", count: 0, tail: Promise.resolve() };
+    writer = { count: 0, tail: Promise.resolve() };
     links.set(id, writer);
   }
 
@@ -25,6 +25,7 @@ export function recordVisit(store, link) {
     writer.batch = batch;
     batch.commit = writer.tail.then(async () => {
       writer.batch = null;
+      writer.key ??= shardPrefix(id) + crypto.randomUUID() + ".json";
       const count = writer.count + batch.delta;
       const snapshot = { count, at: batch.at };
       try {
@@ -36,7 +37,12 @@ export function recordVisit(store, link) {
       }
       writer.count = count;
     });
-    writer.tail = batch.commit.catch(() => {});
+    writer.tail = batch.commit.catch(() => {
+      // Both acknowledgements may have been lost after commit. Leave the
+      // uncertain snapshot untouched, even if another batch is already queued.
+      writer.key = null;
+      writer.count = 0;
+    });
   }
   writer.batch.delta++;
   writer.batch.at = new Date().toISOString();

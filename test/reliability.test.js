@@ -40,3 +40,62 @@ test("counter retries use the same cumulative value; rename and code reuse keep 
   const result=await redirect({params:{code:"next"},request:new Request("https://vyu.cc/next")});
   assert.equal(result.status,302); assert.equal(result.headers.get("X-EdgeShort-Visit"),"degraded");
 });
+
+test("a suspended root lookup cannot repopulate the cache after an edit", async () => {
+  const store = new MemoryStore();
+  setStoreFactory(() => store);
+  const code = "delayed";
+  const origin = "https://vyu.cc";
+  await createLink(store, { code, url: "https://example.org/old" }, { origin });
+  const get = store.get.bind(store);
+  const started = Promise.withResolvers(), resume = Promise.withResolvers();
+  store.get = async (key, options) => {
+    const snapshot = await get(key, options);
+    if (key === "links/delayed.json") {
+      store.get = get;
+      started.resolve();
+      await resume.promise;
+    }
+    return snapshot;
+  };
+  const visit = () => redirect({ params: { code }, request: new Request(origin + "/" + code, { method: "HEAD" }) });
+  const pending = visit();
+  await started.promise;
+  await updateLink(store, code, { url: "https://example.org/new" }, { origin });
+  resume.resolve();
+  await pending;
+  assert.equal((await visit()).headers.get("Location"), "https://example.org/new");
+});
+
+test("a later visit never overwrites a batch with two lost acknowledgements", async () => {
+  const store = new MemoryStore();
+  await createLink(store, { code: "burst", url: "https://example.org/" });
+  const link = await store.get("links/burst.json");
+  const put = store.setJSON.bind(store);
+  await recordVisit(store, link);
+  let failures = 2;
+  store.setJSON = async (...args) => {
+    await put(...args);
+    if (failures-- > 0) throw Error("ack lost");
+  };
+  const pending = Promise.allSettled(Array.from({ length: 5 }, () => recordVisit(store, link)));
+  await Promise.resolve(); // Queue another batch while the first write is still settling.
+  const next = recordVisit(store, link);
+  const batch = await pending;
+  assert.ok(batch.every(result => result.status === "rejected"));
+  await next;
+  assert.equal((await getLink(store, "burst")).link.visits, 7);
+});
+
+test("rename and group upgrade preserve the original visit time and ignore orphan counters", async () => {
+  const store = new MemoryStore();
+  const original = { count: 4, at: "2025-01-01T00:00:00.000Z" };
+  await createLink(store, { code: "start", url: "https://example.org/" });
+  await store.setJSON("visits/start.json", original);
+  await store.setJSON("visits/finish.json", { count: 90, at: "2025-12-01T00:00:00.000Z" });
+  const { link } = await updateLink(store, "start", { code: "finish" });
+  assert.equal(link.visits, original.count);
+  assert.equal(link.lastVisitAt, original.at);
+  await createGroup(store, { name: "finish", upgradeRoot: true }, "https://vyu.cc");
+  assert.equal((await getLink(store, "finish/home")).link.lastVisitAt, original.at);
+});

@@ -19,7 +19,7 @@ export async function redirectPath(context, code, brandHost) {
     const root = isGroupName(code) ? await lookupRoot(store, code, origin, waitUntil) : null;
     if (isExpired(root)) return shortLinkErrorPage("expired", code);
     const { link, source } = root?.group ? { link: root.link, source: "group" }
-      : await lookupLink(store, code, origin, waitUntil, root?.record);
+      : await lookupLink(store, code, origin, waitUntil, root);
     if (!link?.url) return shortLinkErrorPage("missing", code);
     if (isExpired(link)) return shortLinkErrorPage("expired", link.code);
     // Guard pre-upgrade mappings and in-flight edits against redirect loops as well.

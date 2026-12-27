@@ -91,10 +91,10 @@ export async function lookupRoot(store, code, origin, waitUntil) {
     if (rootKinds.size >= CACHE_MAX) rootKinds.clear();
     rootKinds.set(code, entry);
   }
-  return { ...entry, record };
+  return { ...entry, record, generation };
 }
 
-export async function lookupLink(store, code, origin, waitUntil, initialRecord) {
+export async function lookupLink(store, code, origin, waitUntil, root) {
   const hit = cache.get(code);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return { link: hit.link, source: "instance" };
 
@@ -113,8 +113,11 @@ export async function lookupLink(store, code, origin, waitUntil, initialRecord) 
     }
   }
 
-  // Use a fresh mapping when populating a day-long cache.
-  const link = initialRecord !== undefined ? initialRecord : await getRecord(store, code, edge ? "strong" : "eventual");
+  // A root read can straddle an edit. Never promote its old snapshot into a new cache generation.
+  const hasSnapshot = root?.record !== undefined;
+  const link = hasSnapshot && root.generation === epoch
+    ? root.record
+    : await getRecord(store, code, edge || hasSnapshot ? "strong" : "eventual");
   if (link?.url && startedAt === epoch) {
     if (cache.size >= CACHE_MAX) cache.clear();
     cache.set(code, { link, at: Date.now() });

@@ -9,7 +9,7 @@ import {
   routeLinkPath, splitLinkPath,
 } from "./_link-model.js";
 import {
-  domainRegistry, getLinkStore, getRecord, getVisits, recordKey, saveNewRecord, saveRecord, setVisits, visitsKey, withVisitCount,
+  copyLegacyCounter, domainRegistry, getLinkStore, getRecord, recordKey, saveNewRecord, saveRecord, visitsKey, withVisitCount,
 } from "./_storage.js";
 import { invalidate } from "./_redirect.js";
 import { withRouteLocks } from "./_route-lock.js";
@@ -105,11 +105,9 @@ export async function updateLink(store, code, body, ctx = {}) {
   const target = await getRecord(store, nextCode);
   if (target && visitId(target) === link.id) await saveRecord(store, link);
   else if (!(await saveNewRecord(store, link))) throw new HttpError(409, "That short code is already in use");
-  const moved = Math.max(...await Promise.all([getVisits(store, existing.code), getVisits(store, nextCode)]));
-  if (moved) await setVisits(store, nextCode, moved);
+  await copyLegacyCounter(store, existing.code, nextCode);
   await store.delete(recordKey(existing.code));
-  await store.delete(visitsKey(existing.code));
-  await invalidate(existing.code, ctx.origin);
+  await Promise.all([store.delete(visitsKey(existing.code)).catch(() => {}), invalidate(existing.code, ctx.origin)]);
   const [hydrated] = await Promise.all([
     withVisitCount(store, link), invalidate(nextCode, ctx.origin), group && invalidate(group, ctx.origin),
   ]);

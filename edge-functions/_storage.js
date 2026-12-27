@@ -104,12 +104,12 @@ async function legacyCounter(store, code) {
   return { count: Number(value?.count) || 0, at: value?.at || null };
 }
 
-export async function getVisits(store, code) {
-  return (await legacyCounter(store, code)).count;
-}
-
-export async function setVisits(store, code, count) {
-  await store.setJSON(visitsKey(code), { count, at: new Date().toISOString() });
+// The source remains authoritative until the route switch commits. Neither a
+// rename nor a group upgrade is a visit. Do not fabricate a new timestamp.
+export async function copyLegacyCounter(store, from, to) {
+  const counter = await legacyCounter(store, from);
+  if (counter.count || counter.at) await store.setJSON(visitsKey(to), counter);
+  else if (await store.get(visitsKey(to), { type: "json", consistency: "strong" })) await store.delete(visitsKey(to));
 }
 
 function combineCounts(left, right) {

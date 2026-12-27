@@ -3,7 +3,7 @@ import { publishedGroup } from "./_publication.js";
 import { requireAdmin, requireGroupAccess } from "./_accounts.js";
 import { isCodeShape, isExpired, isGroupName, linkPath, MAX_EXPIRY_DAYS, normaliseExpiry } from "./_link-model.js";
 import { errorResponse, HttpError, makeRecordId, readJson } from "./_lib.js";
-import { domainRegistry, getLinkStore, getRecord, getVisits, groupIndexKey, listGroups, saveRecord, saveNewRecord, setVisits } from "./_storage.js";
+import { copyLegacyCounter, domainRegistry, getLinkStore, getRecord, groupIndexKey, listGroups, saveRecord, saveNewRecord } from "./_storage.js";
 import { invalidate } from "./_redirect.js";
 import { withRouteLocks } from "./_route-lock.js";
 
@@ -36,7 +36,7 @@ export async function createGroup(store, body, origin) {
   if (current) {
     const member = { ...current, id: visitId(current), code: linkPath(name, "home") };
     if (!await saveNewRecord(store, member)) throw new HttpError(409, "The home member already exists");
-    await setVisits(store, member.code, await getVisits(store, name));
+    await copyLegacyCounter(store, name, member.code);
     Object.assign(group, { defaultCode: "home", defaultId: member.id, upgradedFrom: member.id });
     // Commit the switch last. Until then the original link still resolves.
     await saveRecord(store, group);
