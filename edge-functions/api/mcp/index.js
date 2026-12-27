@@ -1,5 +1,5 @@
 import { requireApiKey } from "../../_api.js";
-import { hasJsonContentType, isObject, json } from "../../_lib.js";
+import { hasJsonContentType, HttpError, isObject, json, readBody } from "../../_lib.js";
 import { isPlatformRequest } from "../../_domain-names.js";
 import { tools, callTool } from "../../_mcp-tools.js";
 
@@ -23,11 +23,13 @@ export async function onRequestPost(context) {
   const version = request.headers.get("MCP-Protocol-Version");
   if (version !== null && !versions.includes(version)) return failure(null, -32600, "Unsupported MCP protocol version", 400);
   if (!hasJsonContentType(request)) return failure(null, -32600, "Expected application/json", 415);
-  if (Number(request.headers.get("Content-Length")) > 16384) return failure(null, -32600, "Request too large", 413);
-  const body = await request.text();
-  if (body.length > 16384) return failure(null, -32600, "Request too large", 413);
   let rpc;
-  try { rpc = JSON.parse(body); } catch { return failure(null, -32700, "Parse error", 400); }
+  try {
+    rpc = JSON.parse(await readBody(request, 16_384));
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 413) return failure(null, -32600, "Request too large", 413);
+    return failure(null, -32700, "Parse error", 400);
+  }
   if (!isObject(rpc) || rpc.jsonrpc !== "2.0" || typeof rpc.method !== "string") return failure(null, -32600, "Invalid JSON-RPC request", 400);
   const { id, method, params = {} } = rpc;
   if (id === undefined && method.startsWith("notifications/")) return new Response(null, { status: 202 });

@@ -1,6 +1,6 @@
 import { liveIdentity } from "./_accounts.js";
 import { findKey } from "./_api-keys.js";
-import { json } from "./_lib.js";
+import { json, logFailure } from "./_lib.js";
 import { getLinkStore, usageKey } from "./_storage.js";
 
 const CORS_HEADERS = {
@@ -51,7 +51,7 @@ export async function requireApiKey(context) {
     touchUsage(store, key.id, context.waitUntil?.bind(context));
     return { store, key, user };
   } catch (error) {
-    console.error("api auth failed", error);
+    logFailure("api auth failed", error);
     return { response: apiJson({ error: "API authentication is temporarily unavailable" }, 503) };
   }
 }

@@ -52,10 +52,8 @@ export async function callTool(context, identity, name, args) {
   switch (name) {
     case "list_groups":
       return invoke(groups.list, "GET");
-    case "list_links": {
-      const query = Object.entries(args).map(([key, value]) => encodeURIComponent(key) + "=" + encodeURIComponent(String(value))).join("&");
-      return invoke(links.list, "GET", {}, undefined, query ? "?" + query : "");
-    }
+    case "list_links":
+      return invoke(links.list, "GET", {}, undefined, "?" + new URLSearchParams(args));
     case "create_link":
       return invoke(links.create, "POST", {}, args);
     case "update_link": {

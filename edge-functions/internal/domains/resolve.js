@@ -1,3 +1,4 @@
+import { logFailure } from "../../_lib.js";
 import { isCodeShape, linkPath } from "../../_link-model.js";
 import { domainRegistry, getLinkStore } from "../../_storage.js";
 import { isPlatformHost } from "../../_domain-names.js";
@@ -14,6 +15,9 @@ export async function onRequestGet(context) {
     const binding = rows.find(row => row.hostname === url.hostname && row.status === "active");
     if (!binding) return shortLinkErrorPage("missing");
     return redirectPath(context, code ? linkPath(binding.group, code) : binding.group, binding.hostname);
-  } catch { return shortLinkErrorPage("error"); }
+  } catch (error) {
+    logFailure("domain lookup failed", error);
+    return shortLinkErrorPage("error");
+  }
 }
 export const onRequestHead = onRequestGet;

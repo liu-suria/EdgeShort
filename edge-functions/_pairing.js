@@ -4,7 +4,7 @@ import { liveIdentity, requireAuth } from "./_accounts.js";
 import { getInstallation } from "./_installation.js";
 import { isPlatformRequest } from "./_domain-names.js";
 import { getLinkStore } from "./_storage.js";
-import { clientIp, hashSecret, hasJsonContentType, json, readJson, timingSafeEqual, toBase64Url } from "./_lib.js";
+import { clientIp, hashSecret, hasJsonContentType, HttpError, json, logFailure, readJson, timingSafeEqual, toBase64Url } from "./_lib.js";
 
 const lifetime = 300_000;
 const interval = 5;
@@ -145,7 +145,9 @@ export function deviceHandler(operation) {
       const body = await readJson(request);
       return operation === "start" ? await start(store, context, body) : await exchange(store, body);
     } catch (error) {
-      return reject(error.status ? "invalid_request" : "temporarily_unavailable", error.status || 503);
+      if (error instanceof HttpError) return reject("invalid_request", error.status);
+      logFailure("device pairing failed", error);
+      return reject("temporarily_unavailable", 503);
     }
   };
 }

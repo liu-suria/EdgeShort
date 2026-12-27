@@ -1,3 +1,4 @@
+import { logFailure } from "./_lib.js";
 import { isBrandRoute, isPlatformRoute } from "./_destinations.js";
 import { recordVisit } from "./_visit-shards.js";
 import { getLinkStore } from "./_storage.js";
@@ -35,7 +36,7 @@ export async function redirectPath(context, code, brandHost) {
       headers: { Location: link.url, "Cache-Control": "no-store", "X-EdgeShort-Cache": source, "X-EdgeShort-Visit": visitStatus },
     });
   } catch (error) {
-    console.error("redirect failed", error);
+    logFailure("redirect failed", error);
     return shortLinkErrorPage("error");
   }
 }

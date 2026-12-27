@@ -31,6 +31,7 @@
 6. 跨入口契约。静态表单、OpenAPI 与运行时对照字段和范围，指南与路由对照操作集合，MCP 对照列表参数。首页是共享颜色的基准，错误页保持内联以支持品牌域名。管理台保留独立的浅色对比度。CI 同时检查错误响应、全站安全头及管理页缓存。
 7. Makers 路由发现。构建器按文本匹配 `onRequest`，可能把工具函数识别为入口。JSON 媒体类型检查改名为 `hasJsonContentType`。架构测试扫描 Edge、Cloud 和共用查询模块，要求匹配到的标识符是当前模块导出的方法处理器或通用处理器。
 8. 跳转与计数。根路径读取跨过编辑时，重新读取映射，避免回填旧缓存。分片两次写入均未获确认时，后续批次另用新分片，保留可能已持久化的快照。改名与升级分组复制源路径的旧计数及原时间，忽略目标路径残留值。
+9. 账号与请求。登录、会话和 Key 均要求成员身份与所读记录一致、授权组列表有效。REST 与 MCP 以字节校验请求体。配对只将应用定义的请求错误返回客户端，存储异常返回 503。错误日志保留操作与合法 HTTP 状态，去掉异常原文。
 
 ## 验证记录
 
@@ -50,6 +51,8 @@
 - Makers 构建对照 · YD-1380 · `t3-remote-test --medium "hostname && bash .makers-r1/build.sh"`。临时脚本在三个独立副本执行 `edgeone makers build`（CLI 1.7.15），比较输出的 `edge-functions/config.json` 路由表达式集合和 `index.js` 中的 `pagesFunctionResponse = onRequest;` 次数。主线 `2679052` 为 22 条、0 次，修复前 `bc2d10a` 为 24 条、6 次，修复后为 22 条、0 次，与主线集合一致。误生成的 `^/_lib$` 和 `^/_pairing$` 已消失。
 - Ubuntu-YD7989 · 修复前复现 3 项故障 · `t3-remote-test --light "hostname && node --test test/reliability.test.js"`
 - t3-gcp-tw-8c · 跳转及计数 37/37 · `t3-remote-test --medium "hostname && node --test test/{reliability,edgeshort,groups,publication}.test.js"`
+- YD-1380 · 修复前 4 项失败 · `t3-remote-test --light "hostname && node --test test/request-boundaries.test.js"`
+- Ubuntu-YD7989 · 请求与身份 40/40 · `t3-remote-test --medium "hostname && node --test test/{request-boundaries,accounts,api-keys,installation,mcp,pairing,edgeshort}.test.js"`
 
 浏览器脚本与 Playwright 为本次远程临时夹具。常驻回归用例见 `test/link-page.test.js`，使用相同的跨字段关键词 `fixture demo`。
 

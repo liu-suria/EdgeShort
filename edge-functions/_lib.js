@@ -8,11 +8,18 @@ export class HttpError extends Error {
   }
 }
 
+// SDK exceptions can contain object paths, request details and credentials.
+export function logFailure(operation, error) {
+  const status = error?.status;
+  if (Number.isInteger(status) && status >= 400 && status < 600) console.error(operation, { status });
+  else console.error(operation);
+}
+
 // Expected failures (HttpError) keep their own status and message. Anything else
 // is logged and answered with a generic message so internals are never leaked.
 export function errorResponse(error, respond, fallback) {
   if (error instanceof HttpError) return respond({ error: error.message, details: error.details }, error.status);
-  console.error(fallback, error);
+  logFailure(fallback, error);
   return respond({ error: fallback }, 500);
 }
 
@@ -68,16 +75,20 @@ export function hasJsonContentType(request) {
   return request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() === "application/json";
 }
 
+export async function readBody(request, maxBytes) {
+  if (Number(request.headers.get("Content-Length")) > maxBytes) throw new HttpError(413, "Request body is too large");
+  const bytes = await request.arrayBuffer();
+  if (bytes.byteLength > maxBytes) throw new HttpError(413, "Request body is too large");
+  return new TextDecoder().decode(bytes);
+}
+
 export async function readJson(request) {
-  const contentLength = Number(request.headers.get("Content-Length") || 0);
-  if (contentLength > 10_240) throw new HttpError(413, "Request body is too large");
-  const body = await request.text();
-  if (body.length > 10_240) throw new HttpError(413, "Request body is too large");
   try {
-    const data = JSON.parse(body || "{}");
+    const data = JSON.parse(await readBody(request, 10_240) || "{}");
     if (!isObject(data)) throw new Error();
     return data;
-  } catch {
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
     throw new HttpError(400, "Invalid JSON request body");
   }
 }

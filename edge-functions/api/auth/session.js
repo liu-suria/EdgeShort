@@ -3,7 +3,7 @@ import { listLinks } from "../../_link-page.js";
 import { requireAuth } from "../../_accounts.js";
 import { getInstallation, prepareSetup } from "../../_installation.js";
 import { getLinkStore } from "../../_storage.js";
-import { json } from "../../_lib.js";
+import { json, logFailure } from "../../_lib.js";
 
 export async function onRequestGet(context) {
   try {
@@ -25,5 +25,8 @@ export async function onRequestGet(context) {
       } catch { /* The dashboard retries the page without discarding a valid login. */ }
     }
     return json({ authenticated: true, user, page });
-  } catch { return json({ error: "无法读取配置" }, 503); }
+  } catch (error) {
+    logFailure("session configuration failed", error);
+    return json({ error: "无法读取配置" }, 503);
+  }
 }
