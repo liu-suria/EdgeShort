@@ -1,3 +1,4 @@
+import { writeIfNew } from "./_blob.js";
 import { visitId, shardPrefix } from "./_visit-shards.js";
 import { getStore } from "@edgeone/pages-blob";
 import { isLinkPath } from "./_lib.js";
@@ -23,15 +24,23 @@ export function setStoreFactory(next) {
 // Link config and visit counters live in separate blobs on purpose: the counter
 // is a read-modify-write that cannot be atomic, so it must never share a record
 // with data that an admin edit could overwrite.
-export const recordKey = (code) => `links/${code.replace("/", "~")}.json`;
-export const visitsKey = (code) => `visits/${code.replace("/", "~")}.json`;
-export const apiKeyKey = (id) => `api-keys/${id}.json`;
+const linkPrefix = "links/";
+const groupPrefix = "group-names/";
+const apiKeyPrefix = "api-keys/";
+const memberSeparator = "~";
+const pathFile = code => code.replace("/", memberSeparator) + ".json";
+export const recordKey = code => linkPrefix + pathFile(code);
+export const visitsKey = code => "visits/" + pathFile(code);
+export const groupIndexKey = name => groupPrefix + name + ".json";
+export const userPrefix = "users/";
+export const userKey = name => userPrefix + name + ".json";
+export const apiKeyKey = id => apiKeyPrefix + id + ".json";
 export const usageKey = (id) => `api-key-usage/${id}.json`;
 export const rateKey = (id) => `ratelimit/${id}.json`;
 
 const asObject = (value) => (value && typeof value === "object" ? value : null);
 
-export async function mapLimit(items, limit, fn) {
+async function mapLimit(items, limit, fn) {
   const results = new Array(items.length);
   let next = 0;
   const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
@@ -44,15 +53,24 @@ export async function mapLimit(items, limit, fn) {
   return results;
 }
 
-async function listKeys(store, prefix, max) {
+async function listKeys(store, prefix) {
   const { blobs = [] } = await store.list({ prefix, consistency: "strong" });
-  if (blobs.length > max) throw new Error(`Too many entries under ${prefix}`);
   return blobs.map(({ key }) => key);
+}
+
+// null scans all mappings, "" selects only roots, a name selects its members.
+// Charge skipped keys to the scan budget and preserve the SDK continuation.
+export async function readMappingPage(store, group, limit, cursor) {
+  const prefix = linkPrefix + (group ? group + memberSeparator : "");
+  const page = await store.list({ prefix, limit, cursor: cursor || undefined, paginate: false, consistency: "strong" });
+  const keys = page.blobs.filter(item => group !== "" || !item.key.includes(memberSeparator));
+  const rows = await mapLimit(keys, READ_CONCURRENCY, item => store.get(item.key, { type: "json", consistency: "strong" }));
+  return { rows, examined: page.blobs.length, cursor: page.cursor };
 }
 
 // Domain activation is rare; inspect mappings in bounded batches and stop on a match.
 export async function hasLinkMatching(store, predicate) {
-  const keys = await listKeys(store, "links/", Infinity);
+  const keys = await listKeys(store, linkPrefix);
   for (let i = 0; i < keys.length; i += READ_CONCURRENCY) {
     const records = await Promise.all(keys.slice(i, i + READ_CONCURRENCY).map(key => store.get(key, { type: "json", consistency: "strong" })));
     if (records.some(link => link?.url && predicate(link))) return true;
@@ -64,19 +82,6 @@ export async function getRecord(store, code, consistency = "strong") {
   // Reject junk paths (scanners, favicon.ico, ...) without touching storage.
   if (!isLinkPath(code)) return null;
   return asObject(await store.get(recordKey(code), { type: "json", consistency }));
-}
-
-// The SDK throws PRECONDITION_FAILED when an onlyIfNew write finds the key taken.
-// Treat that as "not created", and as success if the existing record is ours
-// (which makes a retried rename idempotent).
-async function writeIfNew(store, key, record) {
-  try {
-    await store.setJSON(key, record, { onlyIfNew: true });
-    return true;
-  } catch (error) {
-    if (error?.code !== "PRECONDITION_FAILED") throw error;
-    return false;
-  }
 }
 
 export async function saveNewRecord(store, record) {
@@ -110,7 +115,7 @@ function combineCounts(left, right) {
 async function loadShardTotals(store, records, concurrency = READ_CONCURRENCY) {
   const ids = [...new Set(records.filter(row => row?.url).map(visitId))];
   const batches = await mapLimit(ids, concurrency, async id => {
-    const keys = await listKeys(store, shardPrefix(id), Infinity);
+    const keys = await listKeys(store, shardPrefix(id));
     return keys.map(key => ({ id, key }));
   });
   const totals = new Map();
@@ -139,12 +144,8 @@ export async function withVisitCounts(store, records) {
 }
 
 export async function listGroups(store, allowedGroups) {
-  if (allowedGroups) {
-    const rows = await mapLimit(allowedGroups, READ_CONCURRENCY, name => getRecord(store, name));
-    return rows.filter(row => row?.kind === "group").sort((a, b) => a.code.localeCompare(b.code));
-  }
-  const keys = await listKeys(store, "group-names/", Infinity);
-  const roots = await mapLimit(keys, READ_CONCURRENCY, key => getRecord(store, key.slice("group-names/".length, -5)));
+  const names = allowedGroups ?? (await listKeys(store, groupPrefix)).map(key => key.slice(groupPrefix.length, -5));
+  const roots = await mapLimit(names, READ_CONCURRENCY, name => getRecord(store, name));
   return roots.filter(row => row?.kind === "group").sort((a, b) => a.code.localeCompare(b.code));
 }
 
@@ -164,7 +165,7 @@ export async function saveApiKey(store, record) {
 }
 
 export async function listApiKeys(store, owner) {
-  const keys = await listKeys(store, "api-keys/", Infinity);
+  const keys = await listKeys(store, apiKeyPrefix);
   const records = await mapLimit(keys, READ_CONCURRENCY, async (key) => {
     const record = asObject(await store.get(key, { type: "json", consistency: "strong" }));
     if (!record || (owner !== undefined && (record.owner ?? "admin") !== owner)) return null;

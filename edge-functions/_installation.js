@@ -1,15 +1,13 @@
+import { userKey } from "./_storage.js";
+import { writeIfNew } from "./_blob.js";
 import { HttpError, isAccountName, timingSafeEqual, toBase64Url } from "./_lib.js";
 import { derive } from "./_password.js";
 
 const configKey = "system/installation.json";
 const bootstrapKey = "system/bootstrap.json";
+const setupKey = code => "setup/" + code + ".json";
 const strong = { type: "json", consistency: "strong" };
 const randomSecret = bytes => toBase64Url(crypto.getRandomValues(new Uint8Array(bytes)));
-
-async function insert(store, key, value) {
-  try { await store.setJSON(key, value, { onlyIfNew: true }); return true; }
-  catch (error) { if (error?.code === "PRECONDITION_FAILED") return false; throw error; }
-}
 
 async function installation(username, password) {
   const salt = randomSecret(16);
@@ -26,11 +24,11 @@ export async function prepareSetup(store) {
   let bootstrap = await store.get(bootstrapKey, strong);
   if (!bootstrap) {
     const candidate = { code: randomSecret(24) };
-    if (await insert(store, bootstrapKey, candidate)) bootstrap = candidate;
+    if (await writeIfNew(store, bootstrapKey, candidate)) bootstrap = candidate;
     else bootstrap = await store.get(bootstrapKey, strong);
   }
   if (!bootstrap) throw new HttpError(409, "初始化状态已变更，请刷新");
-  await insert(store, "setup/" + bootstrap.code + ".json", { purpose: "initial administrator" });
+  await writeIfNew(store, setupKey(bootstrap.code), { purpose: "initial administrator" });
   return bootstrap.code;
 }
 
@@ -41,9 +39,9 @@ export async function initialize(store, context, { username, password, setupCode
   const code = await prepareSetup(store);
   // trustedLocalSetup is injected only by the loopback review server.
   if (!context.trustedLocalSetup && !timingSafeEqual(setupCode, code)) throw new HttpError(403, "首次设置码无效");
-  if (await store.get("users/" + username + ".json", strong)) throw new HttpError(409, "账号已存在");
+  if (await store.get(userKey(username), strong)) throw new HttpError(409, "账号已存在");
   const config = await installation(username, password);
-  if (!await insert(store, configKey, config)) throw new HttpError(409, "管理员已创建，请登录");
-  await Promise.allSettled([store.delete(bootstrapKey), store.delete("setup/" + code + ".json")]);
+  if (!await writeIfNew(store, configKey, config)) throw new HttpError(409, "管理员已创建，请登录");
+  await Promise.allSettled([store.delete(bootstrapKey), store.delete(setupKey(code))]);
   return config;
 }

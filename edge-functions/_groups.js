@@ -1,7 +1,8 @@
+import { visitId } from "./_visit-shards.js";
 import { domainRegistry, publishedGroup } from "./_domains.js";
 import { requireAdmin, requireGroupAccess } from "./_accounts.js";
 import { errorResponse, HttpError, isCodeShape, isGroupName, linkPath, makeRecordId, normaliseExpiry, publicGroup, readJson } from "./_lib.js";
-import { getLinkStore, getRecord, getVisits, listGroups, recordKey, saveNewRecord, setVisits } from "./_storage.js";
+import { getLinkStore, getRecord, getVisits, groupIndexKey, listGroups, saveRecord, saveNewRecord, setVisits } from "./_storage.js";
 import { invalidate } from "./_redirect.js";
 import { withRouteLocks } from "./_route-lock.js";
 
@@ -30,14 +31,14 @@ export async function createGroup(store, body, origin) {
   const group = { kind: "group", code: name, id: makeRecordId(), defaultCode: null, expiresAt: groupExpiry(body.expiresAt) };
   // Index first. Readers verify the authoritative root so an interrupted create
   // cannot publish a phantom group or leave a committed group undiscoverable.
-  await store.setJSON("group-names/" + name + ".json", { name });
+  await store.setJSON(groupIndexKey(name), { name });
   if (current) {
-    const member = { ...current, id: current.id || "legacy-root:" + name, code: linkPath(name, "home") };
+    const member = { ...current, id: visitId(current), code: linkPath(name, "home") };
     if (!await saveNewRecord(store, member)) throw new HttpError(409, "The home member already exists");
     await setVisits(store, member.code, await getVisits(store, name));
     Object.assign(group, { defaultCode: "home", defaultId: member.id, upgradedFrom: member.id });
     // Commit the switch last. Until then the original link still resolves.
-    await store.setJSON(recordKey(name), group);
+    await saveRecord(store, group);
   } else if (!await saveNewRecord(store, group)) {
     throw new HttpError(409, "Path already in use");
   }
@@ -58,7 +59,7 @@ async function updateGroup(store, name, body, origin) {
     group.defaultCode = defaultCode;
     group.defaultId = member?.id ?? null;
   }
-  await store.setJSON(recordKey(name), group);
+  await saveRecord(store, group);
   await invalidate(name, origin);
   return publicGroup(group, origin);
 }

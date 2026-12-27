@@ -1,5 +1,5 @@
 import { HttpError, hashSecret, publicGroup, publicRecord } from "./_lib.js";
-import { withVisitCounts, listGroups, mapLimit } from "./_storage.js";
+import { withVisitCounts, listGroups, readMappingPage } from "./_storage.js";
 import { domainRegistry, publishedGroup, publishedLink } from "./_domains.js";
 
 function numberParam(params, name, fallback, min, max) {
@@ -41,12 +41,9 @@ export async function listLinks(store, params, origin = "", defaultLimit = 100, 
     while (i < scopes.length && (exact || (records.length < limit && examined < budget))) {
       const name = scopes[i];
       const size = exact ? 100 : Math.min(64, limit - records.length, budget - examined);
-      const page = await store.list({ prefix: "links/" + (name ? name + "~" : ""), limit: size,
-        cursor: marker || undefined, paginate: false, consistency: "strong" });
-      examined += page.blobs.length;
-      const keys = page.blobs.filter(item => name !== "" || !item.key.includes("~"));
-      const rows = await mapLimit(keys, 25, item => store.get(item.key, { type: "json", consistency: "strong" }));
-      for (const record of rows) {
+      const page = await readMappingPage(store, name, size, marker);
+      examined += page.examined;
+      for (const record of page.rows) {
         if (!record?.url) continue;
         if (needle && ![record.code, record.url, record.title].join(" ").toLowerCase().includes(needle)) continue;
         const expired = Boolean(record.expiresAt && Date.parse(record.expiresAt) <= Date.now());

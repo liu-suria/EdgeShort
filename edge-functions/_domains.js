@@ -1,3 +1,4 @@
+import { withLocks } from "./_blob.js";
 import { isBrandRoute } from "./_destinations.js";
 import { getLinkStore, getRecord, hasLinkMatching } from "./_storage.js";
 import { requireAdmin, requireAuth } from "./_accounts.js";
@@ -45,12 +46,7 @@ export async function changeDomain(store, group, body, user, origin) {
   if (!isGroupName(group)) throw new HttpError(422, "分组无效");
   const { action } = body;
   if ((await getRecord(store, group))?.kind !== "group") throw new HttpError(404, "分组不存在");
-  try { await store.setJSON(lockKey, { since: Date.now() }, { onlyIfNew: true }); }
-  catch (error) {
-    if (error?.code === "PRECONDITION_FAILED") throw new HttpError(409, "域名正在更新，请重试");
-    throw error;
-  }
-  try {
+  return withLocks(store, [lockKey], "域名正在更新，请重试", async () => {
     let rows = await domainRegistry(store);
     const { active, pending } = groupDomain(rows, group);
     if (action === "configure") {
@@ -75,7 +71,7 @@ export async function changeDomain(store, group, body, user, origin) {
     }
     await store.setJSON(indexKey, rows);
     return groupDomain(rows, group);
-  } finally { await store.delete(lockKey); }
+  });
 }
 
 export async function domainHandler(context) {

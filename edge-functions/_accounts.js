@@ -1,11 +1,11 @@
+import { withLocks, writeIfNew } from "./_blob.js";
 import { getInstallation } from "./_installation.js";
 import { derive } from "./_password.js";
 import { HttpError, isAccountName, isGroupName, json, sessionIdentity, timingSafeEqual, toBase64Url } from "./_lib.js";
-import { getLinkStore, getRecord } from "./_storage.js";
+import { getLinkStore, getRecord, userKey, userPrefix } from "./_storage.js";
 
 const admin = Object.freeze({ username: "admin", role: "admin" });
 const validName = value => isAccountName(value) && value !== "admin";
-const userKey = name => "users/" + name + ".json";
 const strong = { type: "json", consistency: "strong" };
 
 
@@ -67,16 +67,12 @@ export async function createAccount(store, { username, password, groups = [] }) 
   const salt = toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
   const row = { username, groups: await validatedGroups(store, groups), enabled: true, revision: 1, version: 1,
     salt, digest: await derive(password, salt) };
-  try { await store.setJSON(userKey(username), row, { onlyIfNew: true }); }
-  catch (error) {
-    if (error?.code === "PRECONDITION_FAILED") throw new HttpError(409, "账号已存在");
-    throw error;
-  }
+  if (!await writeIfNew(store, userKey(username), row)) throw new HttpError(409, "账号已存在");
   return publicAccount(row);
 }
 
 export async function listAccounts(store) {
-  const { blobs } = await store.list({ prefix: "users/", consistency: "strong" });
+  const { blobs } = await store.list({ prefix: userPrefix, consistency: "strong" });
   const rows = await Promise.all(blobs.map(({ key }) => store.get(key, strong)));
   return rows.filter(Boolean).map(publicAccount).sort((a, b) => a.username.localeCompare(b.username));
 }
@@ -84,12 +80,7 @@ export async function listAccounts(store) {
 export async function updateAccount(store, name, body) {
   if (!validName(name)) throw new HttpError(404, "账号不存在");
   const key = "account-locks/" + name + ".json";
-  try { await store.setJSON(key, { since: Date.now() }, { onlyIfNew: true }); }
-  catch (error) {
-    if (error?.code === "PRECONDITION_FAILED") throw new HttpError(409, "账号正在更新，请重试");
-    throw error;
-  }
-  try {
+  return withLocks(store, [key], "账号正在更新，请重试", async () => {
     const row = await readAccount(store, name);
     if (!row) throw new HttpError(404, "账号不存在");
     if (body.revision !== undefined && body.revision !== row.revision) throw new HttpError(409, "授权已变更，请重新打开账号");
@@ -103,7 +94,5 @@ export async function updateAccount(store, name, body) {
     row.revision++;
     await store.setJSON(userKey(name), row);
     return publicAccount(row);
-  } finally {
-    await store.delete(key);
-  }
+  });
 }

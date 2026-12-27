@@ -1,3 +1,4 @@
+import { writeIfNew } from "./_blob.js";
 import { liveIdentity, requireAuth } from "./_accounts.js";
 import { getInstallation } from "./_installation.js";
 import { isPlatformHost } from "./_domain-names.js";
@@ -13,20 +14,10 @@ const prefix = (slot) => "device-pairs/" + String(slot).padStart(12, "0") + "/";
 const reject = (error, status = 400) => json({ error }, status);
 const codeShape = /^[A-HJ-NP-Z2-9]{8}$/;
 
-async function insert(store, key, value) {
-  try {
-    await store.setJSON(key, value, { onlyIfNew: true });
-    return true;
-  } catch (error) {
-    if (error?.code === "PRECONDITION_FAILED") return false;
-    throw error;
-  }
-}
-
 // Use atomic tickets per IP and five-minute window, including across isolates.
 async function allow(store, slot, ip, operation, maximum) {
   const base = prefix(slot) + "limit-" + operation + "-" + (await hashSecret(ip)).slice(0, 24) + "-";
-  for (let n = 0; n < maximum; n++) if (await insert(store, base + n, true)) return true;
+  for (let n = 0; n < maximum; n++) if (await writeIfNew(store, base + n, true)) return true;
   return false;
 }
 
@@ -76,7 +67,7 @@ async function start(store, context, body) {
     id,
     expires: Date.now() + lifetime,
   };
-  if (!(await insert(store, prefix(slot) + code, request))) return reject("try_again", 409);
+  if (!(await writeIfNew(store, prefix(slot) + code, request))) return reject("try_again", 409);
   const cleanup = prune(store).catch(() => {});
   if (context.waitUntil) context.waitUntil(cleanup);
   else await cleanup;
@@ -115,7 +106,7 @@ async function inspectOrDecide(store, context, body, user) {
   }
   if (!["approve", "deny"].includes(body.action)) return reject("invalid_action");
   if (body.pairId !== pair.request.id) return reject("lookup_again", 409);
-  if (!(await insert(store, decisionKey, { action: body.action, owner: user.owner ?? user.username })))
+  if (!(await writeIfNew(store, decisionKey, { action: body.action, owner: user.owner ?? user.username })))
     return reject("already_decided", 409);
   return json({ status: body.action === "approve" ? "approved" : "denied" });
 }
@@ -147,7 +138,7 @@ async function exchange(store, body) {
   };
   // This insert IS redemption: simultaneous polls cannot create two credentials
   // and a later poll cannot revive a revoked key.
-  if (!(await insert(store, apiKeyKey(id), record))) return reject("already_redeemed", 409);
+  if (!(await writeIfNew(store, apiKeyKey(id), record))) return reject("already_redeemed", 409);
   return json({ access_token: value, token_type: "Bearer", key_id: id });
 }
 

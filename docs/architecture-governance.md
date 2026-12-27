@@ -1,0 +1,43 @@
+# EdgeShort 架构治理
+
+基线 `2679052`。仓库根目录直接发布，保留已有的 EdgeOne Blob SDK。无构建步骤，无新增依赖。下列图谱按运行时的调用方向阅读。
+
+## 入口与所有权
+
+| 入口 | 调用方向和状态 |
+| --- | --- |
+| 访客 | middleware 区分平台与品牌域名，内部路由解析成员或品牌绑定，跳转读取根路径类型和链接缓存，GET 等待访问分片写入。错误页由 `_error-page.js` 输出。 |
+| 管理台 | `admin/app.js` 管理登录、筛选与游标、对话框和请求世代。会话接口可带首屏数据。公开链接和授权范围由服务端返回。 |
+| 管理与集成 | 会话和 v1 Key 分别鉴权，链接与分组共用处理器。MCP 每次 POST 验证身份并复用这些处理器。设备配对只在兑换时生成 Key。独立下载的连接器不依赖仓库模块。 |
+| Cloud | 首次设置、登录与成员管理使用 Node。Edge 读取安装配置、校验签名和实时权限。管理员登录名与存储 owner `admin` 分离。 |
+| 测试 | `preview.mjs` 发现真实路由，回环 HTTP 使用内存或本地磁盘。HA 演练用两个进程共享原子文件夹具。均不访问生产。 |
+
+| Blob 范围 | 权威状态与写入约束 |
+| --- | --- |
+| system、setup | installation 只创建一次，bootstrap 与设置码标记供首次安装。 |
+| users、account-locks、ratelimit | 成员 revision 控制授权编辑，version 控制会话失效。登录失败计数独立，读取故障时放行限流检查。 |
+| links、group-names、route-locks | 根记录决定短链或分组，目录仅作索引。成员路径用 `~` 编码。跨根写入按序获取锁。 |
+| visits、visit-shards | 存量内嵌值、旧计数与按稳定 ID 的写入者分片累加。重试覆盖同一快照。单条读取与列表降级策略不同。 |
+| domains | registry 决定品牌绑定，write-lock 串行化变更。域名激活检查已有目标。 |
+| api-keys、api-key-usage、device-pairs | 撤销保留原记录，使用时间独立限频。窗口内票据、决定与兑换依靠条件创建。 |
+
+## 决策与进度
+
+1. 存储。统一条件创建与锁释放，只把 SDK 条件冲突映射成占用。路径锁仍用 ISO 时间，账号和域名锁仍用毫秒。存储层封装分页前缀、根筛选、并发上限及目录键。旧数据无需迁移。
+
+## 验证记录
+
+命令在远端工作区执行，调度器同步并安装锁定的依赖。
+
+- 基线 · t3-gcp-tw-8c · 47/47 · `t3-remote-test --medium "hostname && npm ci --ignore-scripts && node --test test/{accounts,installation,groups,domains,edgeshort,mcp,agent-guide}.test.js"`
+- 存储 · t3-gcp-tw-8c · 28/28 · `t3-remote-test --medium "hostname && node --test test/{blob,accounts,groups,domains,installation,link-page,pairing,reliability}.test.js"`
+
+## 待办
+
+- P0 隔离口令派生，检查运行时依赖与循环。
+- P1 合并手动与配对 Key 的记录构造、来源校验、短码与过期规则、发布地址及计数投影。
+- P2 校验静态表单、设计色、错误页、API 描述、指南和部署头的契约。
+
+## Pending User Decisions
+
+暂无。保留历史会话、旧 Key 扫描、存量计数和 pending 域名处理。移除这些读取路径需要存量证据。锁超时接管、分片压缩涉及并发写入与恢复策略，未改变。
