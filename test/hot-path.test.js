@@ -3,9 +3,11 @@ import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { makeCode } from "../edge-functions/_link-model.js";
 import { COOKIE_NAME, createSession, sessionIdentity } from "../edge-functions/_session.js";
-import { lookupLink, lookupRoot, resetRedirectState } from "../edge-functions/_redirect.js";
+import { onRequestGet as redirect } from "../edge-functions/[code].js";
+import { onRequestPatch as edit } from "../edge-functions/api/links/[code].js";
+import { invalidate, lookupLink, lookupRoot, resetRedirectState } from "../edge-functions/_redirect.js";
 import { recordVisit } from "../edge-functions/_visit-shards.js";
-import { withVisitCount, withVisitCounts } from "../edge-functions/_storage.js";
+import { setStoreFactory, withVisitCount, withVisitCounts } from "../edge-functions/_storage.js";
 import { listLinks } from "../edge-functions/_link-page.js";
 import { MemoryStore } from "./memory-store.js";
 
@@ -21,9 +23,10 @@ test("short codes accept four complete copies of the alphabet and redraw all exc
   }
 });
 
-test("session imports coalesce, rotate with the secret and only match whole cookie names", async t => {
+test("resolved signing keys are reused, rotate with the secret and only match whole cookie names", async t => {
   const imports = t.mock.method(crypto.subtle, "importKey");
-  const [token] = await Promise.all([createSession("first", "member", 9), createSession("first")]);
+  const token = await createSession("first", "member", 9);
+  await Promise.all([createSession("first"), createSession("first")]);
   const check = (cookie, secret = "first") => sessionIdentity(new Request("https://vyu.cc", { headers: { cookie } }), secret);
   const pair = COOKIE_NAME + "=" + token;
   for (const value of ["prefix" + pair, "other=" + pair, COOKIE_NAME + "x=" + token, pair + "; " + COOKIE_NAME + "=broken"]) {
@@ -60,7 +63,7 @@ test("redirect, root and visit writer caches retain recently used entries at cap
   assert.equal((await store.list({ prefix: "visit-shards/r1/" })).blobs.length, 2);
 });
 
-test("cache opens are shared by name, transient failures retry and reset/provider changes reopen", async t => {
+test("resolved cache handles are shared by name, transient failures retry and reset/provider changes reopen", async t => {
   const previous = globalThis.caches;
   t.after(() => { globalThis.caches = previous; resetRedirectState(); });
   let opens = 0;
@@ -71,6 +74,7 @@ test("cache opens are shared by name, transient failures retry and reset/provide
   globalThis.caches = { open };
   const store = new MemoryStore();
   const miss = () => lookupRoot(store, "absent", "https://vyu.cc");
+  await miss();
   await miss();
   await Promise.all([miss(), miss()]);
   await lookupLink(store, "absent", "https://vyu.cc");
@@ -178,4 +182,131 @@ test("base64url preserves binary bytes, views and large inputs", async () => {
   for (const input of [bytes.buffer, bytes.subarray(5, 37), bytes.subarray(0, 0), bytes.subarray(17)]) {
     assert.equal(toBase64Url(input), Buffer.from(input).toString("base64url"));
   }
+});
+
+async function withoutStalling(task) {
+  let timer;
+  try {
+    return await Promise.race([task, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(Error("blocked by another request")), 1500);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+test("a stalled cache open cannot block a locked edit or another redirect", async t => {
+  const previous = globalThis.caches;
+  t.after(() => { globalThis.caches = previous; resetRedirectState(); });
+  resetRedirectState();
+  const store = new MemoryStore(), origin = "https://vyu.cc", params = { code: "Sale" };
+  setStoreFactory(() => store);
+  await store.setJSON("system/installation.json", { username: "admin", sessionSecret: "editing" });
+  await store.setJSON("links/Sale.json", { ...params, id: "id", url: "https://example.org/old" });
+  const cookie = COOKIE_NAME + "=" + await createSession("editing");
+  const started = Promise.withResolvers();
+  let opens = 0, deletes = 0;
+  globalThis.caches = { open() {
+    if (++opens === 1) {
+      started.resolve();
+      return new Promise(() => {});
+    }
+    return { match() {}, put() {}, delete() { deletes++; } };
+  } };
+  const visit = () => redirect({ params, request: new Request(origin + "/Sale") });
+  void visit();
+  await started.promise;
+  const url = "https://example.org/new";
+  const request = new Request(origin + "/api/links/Sale", { method: "PATCH", headers: { cookie }, body: JSON.stringify({ url }) });
+  assert.equal((await withoutStalling(edit({ request, params }))).status, 200);
+  assert.equal(store.data.has("route-locks/Sale.json"), false);
+  assert.equal(deletes, 1);
+  const response = await withoutStalling(visit());
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get("location"), url);
+  assert.equal(opens, 2);
+});
+
+test("a stalled signing key import cannot block verification with the same secret", async t => {
+  const secret = "stalled";
+  const cookie = COOKIE_NAME + "=" + await createSession(secret);
+  await createSession("other-secret");
+  const request = new Request("https://vyu.cc", { headers: { cookie } });
+  const imports = t.mock.method(crypto.subtle, "importKey");
+  imports.mock.mockImplementationOnce(() => new Promise(() => {}));
+  void sessionIdentity(request, secret);
+  assert.deepEqual(await withoutStalling(sessionIdentity(request, secret)), { username: "admin", version: 1 });
+  assert.ok(await sessionIdentity(request, secret));
+  assert.equal(imports.mock.callCount(), 2);
+});
+
+for (const method of ["match", "put", "delete"]) {
+  test("a dead cache handle is dropped after " + method + " fails", async t => {
+    const previous = globalThis.caches;
+    t.after(() => { globalThis.caches = previous; resetRedirectState(); });
+    const store = new MemoryStore(), origin = "https://vyu.cc", code = "Sale";
+    await store.setJSON("links/Sale.json", { code, id: "id", url: "https://example.org/new" });
+    let opens = 0, failures = 0, deletes = 0, updated;
+    const fresh = {
+      match() {},
+      delete() { deletes++; },
+      async put(_, response) { updated = await response.json(); },
+    };
+    const dead = { match() {}, put() {}, delete() {}, [method]() { failures++; throw Error("unavailable"); } };
+    globalThis.caches = { open: async () => ++opens === 1 ? dead : fresh };
+    await lookupLink(store, "Missing", origin);
+    if (method === "delete") await invalidate(code, origin);
+    if (method === "put") await lookupLink(store, code, origin);
+    assert.equal(failures, 1);
+    await invalidate(code, origin);
+    assert.equal(deletes, 1);
+    await lookupLink(store, code, origin);
+    assert.equal(updated.url, "https://example.org/new");
+    assert.equal(opens, 2);
+  });
+}
+
+test("a late routing cache failure cannot discard a replacement or the permanent handle", async t => {
+  const previous = globalThis.caches;
+  t.after(() => { globalThis.caches = previous; resetRedirectState(); });
+  const store = new MemoryStore(), origin = "https://vyu.cc";
+  const started = Promise.withResolvers(), late = Promise.withResolvers();
+  let routing = 0, permanent = 0, deleted = 0;
+  globalThis.caches = { open(name) {
+    if (name.includes("permanent")) {
+      permanent++;
+      return { delete() { deleted++; } };
+    }
+    if (++routing > 1) return { delete() { deleted++; } };
+    return {
+      match() { started.resolve(); return late.promise; },
+      async delete() { throw Error("dead"); },
+    };
+  } };
+  const pending = lookupRoot(store, "absent", origin);
+  await started.promise;
+  await invalidate("absent", origin);
+  await invalidate("absent", origin);
+  late.reject(Error("late failure"));
+  await pending;
+  await invalidate("absent", origin);
+  assert.deepEqual({ routing, permanent, deleted }, { routing: 2, permanent: 1, deleted: 5 });
+});
+
+test("late successful key imports sign their own request without replacing a rotated key", async t => {
+  const original = crypto.subtle.importKey.bind(crypto.subtle);
+  const gate = Promise.withResolvers();
+  const imports = t.mock.method(crypto.subtle, "importKey");
+  imports.mock.mockImplementationOnce(async (...args) => { await gate.promise; return original(...args); });
+  const pending = createSession("old-secret");
+  const current = await createSession("new-secret");
+  gate.resolve();
+  const old = await pending;
+  const check = (token, secret) => sessionIdentity(new Request("https://vyu.cc", {
+    headers: { cookie: COOKIE_NAME + "=" + token },
+  }), secret);
+  assert.ok(await check(current, "new-secret"));
+  assert.equal(await check(old, "new-secret"), null);
+  assert.equal(imports.mock.callCount(), 2);
+  assert.ok(await check(old, "old-secret"));
 });

@@ -1,10 +1,10 @@
 import { isObject } from "./_lib.js";
 import { LruMap } from "./_lru.js";
 
-// A fresh strong LIST is mandatory on every request. Its key + strong ETag
-// selects a body, never a membership, permission, query result or redirect.
-// Flat records use private frozen snapshots. Nested data stays serialized
-// so even a deep mutation by a caller cannot reach another request.
+// A fresh strong LIST selects mapping, visit-shard and legacy API key bodies by
+// key + strong ETag. This per-store LRU never supplies permissions or redirects.
+// Flat records are frozen and copied on read. Nested values stay serialized
+// and are parsed afresh so no caller receives mutable references into the cache.
 const stores = new WeakMap();
 const MAX_ENTRIES = 8192;
 const MAX_CHARS = 3 * 1024 * 1024;

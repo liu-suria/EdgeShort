@@ -22,7 +22,8 @@ export async function saveApiKey(store, record) {
   await store.setJSON(apiKeyKey(record.id), record);
 }
 
-// A fresh strong listing is required for both legacy auth and management.
+// Legacy scans and management listings reuse only strong LIST + ETag matches.
+// Tokens with embedded ids go straight to getApiKey. Member grants stay live.
 export async function readApiKeys(store) {
   const { blobs = [] } = await store.list({ prefix: apiKeyPrefix, consistency: "strong" });
   return mapLimit(blobs, READ_CONCURRENCY, blob => listedJSON(store, blob));

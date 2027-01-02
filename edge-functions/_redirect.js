@@ -16,19 +16,35 @@ const EDGE_TTL_SECONDS = 24 * 60 * 60;
 const edgeKey = (origin, code) => new Request(new URL("/" + code, origin).href);
 
 let provider, handles;
-function openEdgeCache(name = EDGE_CACHE_NAME) {
+async function openEdgeCache(name = EDGE_CACHE_NAME) {
   const caches = globalThis.caches;
   if (provider !== caches) {
     provider = caches;
     handles = {};
   }
   if (!caches) return null;
-  // Capture this provider's handles so a late failure cannot evict a newer open.
+  // Only share completed opens. A cancelled request can leave its promise pending.
   const current = handles;
-  return current[name] ??= Promise.resolve().then(() => caches.open(name)).catch(() => {
-    delete current[name];
+  if (current[name]) return current[name];
+  try {
+    const handle = await caches.open(name);
+    if (!handle) return null;
+    return current[name] ??= { name, handle };
+  } catch {
     return null;
-  });
+  }
+}
+
+function discard(edge) {
+  // A delayed failure must not discard a replacement or another provider's handle.
+  if (handles?.[edge.name] === edge) delete handles[edge.name];
+}
+
+async function deleteEntry(key, name) {
+  const edge = await openEdgeCache(name);
+  if (!edge) return;
+  try { await edge.handle.delete(key); }
+  catch { discard(edge); }
 }
 
 const cache = new LruMap(CACHE_MAX);
@@ -41,11 +57,9 @@ export async function invalidate(code, origin) {
   cache.delete(code);
   rootKinds.delete(code);
   if (origin && globalThis.caches) {
-    const edge = await openEdgeCache();
     try {
       const key = edgeKey(origin, code);
-      const routing = isGroupName(code) && await openEdgeCache(ROUTE_CACHE_NAME);
-      await Promise.all([edge?.delete(key), routing && routing.delete(key)]);
+      await Promise.all([deleteEntry(key), isGroupName(code) && deleteEntry(key, ROUTE_CACHE_NAME)]);
     } catch {
       // Node-local eviction is best effort. Other nodes age out independently.
     }
@@ -61,10 +75,11 @@ export function resetRedirectState() {
 
 // If invalidation overtakes a pending put, drop the stale entry after it lands.
 async function cacheResponse(edge, key, value, seconds, generation) {
+  if (handles?.[edge.name] !== edge) return;
   try {
-    await edge.put(key, new Response(JSON.stringify(value), { headers: { "Cache-Control": `public, max-age=${seconds}` } }));
-    if (generation !== epoch) await edge.delete(key);
-  } catch { /* A cache failure must not break a resolved redirect. */ }
+    await edge.handle.put(key, new Response(JSON.stringify(value), { headers: { "Cache-Control": `public, max-age=${seconds}` } }));
+    if (generation !== epoch) await edge.handle.delete(key);
+  } catch { discard(edge); }
 }
 
 // Recheck ownership within a minute even when an old root redirect has a 24h cache.
@@ -77,11 +92,11 @@ export async function lookupRoot(store, code, origin, waitUntil) {
   let entry;
   if (edge) {
     try {
-      const cached = await edge.match(key);
+      const cached = await edge.handle.match(key);
       const value = cached && await cached.json();
       if (value?.until > Date.now() && generation === epoch) entry = value;
     } catch {
-      // An expired EO entry can throw instead of returning a miss.
+      discard(edge);
     }
   }
   let record;
@@ -124,18 +139,18 @@ export async function lookupLink(store, code, origin, waitUntil, root) {
   const key = edge && edgeKey(origin, code);
   if (edge) {
     try {
-      const cached = await edge.match(key);
+      const cached = await edge.handle.match(key);
       if (cached?.status === 200 && startedAt === epoch) {
         const link = await cached.json();
         if (link?.url && link.code === code && startedAt === epoch) {
           if (agrees(root, link)) return { link, source: "edge" };
           // Only permanent replacements overwrite this key. Evict the old
           // target before another isolate can reuse it with a warm route.
-          if (!root.record?.url || root.record.expiresAt) await edge.delete(key);
+          if (!root.record?.url || root.record.expiresAt) await edge.handle.delete(key);
         }
       }
     } catch {
-      // EO may throw 504 for an expired entry. Read the current Blob below.
+      discard(edge);
     }
   }
 

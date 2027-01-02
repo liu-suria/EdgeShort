@@ -13,14 +13,16 @@ function sessionToken(request) {
   return token.trim();
 }
 
-let signingKey;
+let signingKey, importGeneration = 0;
 async function hmac(value, secret) {
-  if (!signingKey || signingKey.secret !== secret) {
-    const key = crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    signingKey = { secret, key };
-    key.catch(() => { if (signingKey?.key === key) signingKey = undefined; });
+  let key = signingKey?.secret === secret ? signingKey?.key : null;
+  if (!key) {
+    // Each cold request owns its import. A late completion cannot undo rotation.
+    const generation = ++importGeneration;
+    key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    if (generation === importGeneration) signingKey = { secret, key };
   }
-  return toBase64Url(await crypto.subtle.sign("HMAC", await signingKey.key, encoder.encode(value)));
+  return toBase64Url(await crypto.subtle.sign("HMAC", key, encoder.encode(value)));
 }
 
 export async function createSession(sessionSecret, username = "admin", version = 1) {
