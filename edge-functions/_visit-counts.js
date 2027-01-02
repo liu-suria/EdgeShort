@@ -1,13 +1,13 @@
 import { pathFile } from "../link-query.js";
 import { linkId } from "./_link-model.js";
 import { listedJSON } from "./_listed-json.js";
-import { asObject, mapLimit, READ_CONCURRENCY } from "./_store.js";
+import { asObject, mapLimit, READ_CONCURRENCY, strong } from "./_store.js";
 import { shardPrefix } from "./_visit-shards.js";
 
 export const visitsKey = code => "visits/" + pathFile(code);
 
 export async function legacyCounter(store, code) {
-  const value = asObject(await store.get(visitsKey(code), { type: "json", consistency: "strong" }));
+  const value = asObject(await store.get(visitsKey(code), strong));
   return { count: Number(value?.count) || 0, at: value?.at || null };
 }
 

@@ -11,17 +11,13 @@ export function indexDomains(rows) {
   return groups;
 }
 
-function activeBinding(rows, name) {
-  if (rows instanceof Map) return rows.get(name)?.active ?? null;
-  return rows.find(row => row.group === name && row.status === "active") ?? null;
+function bindingFor(rows, name, status) {
+  if (rows instanceof Map) return rows.get(name)?.[status] ?? null;
+  return rows.find(row => row.group === name && row.status === status) ?? null;
 }
 
 export function groupDomain(rows, name) {
-  if (rows instanceof Map) return rows.get(name) ?? { active: null, pending: null };
-  return {
-    active: activeBinding(rows, name),
-    pending: rows.find(row => row.group === name && row.status === "pending") ?? null,
-  };
+  return { active: bindingFor(rows, name, "active"), pending: bindingFor(rows, name, "pending") };
 }
 
 function addresses(origin, path, binding, suffix) {
@@ -45,7 +41,7 @@ export function publishedGroup(record, rows, origin, admin = false) {
 
 export function publishedLink(record, rows, origin = "") {
   const { group, code } = splitLinkPath(record.code);
-  const binding = group && activeBinding(rows, group);
+  const binding = group && bindingFor(rows, group, "active");
   return {
     group, code, path: record.code,
     ...addresses(origin, record.code, binding, code),

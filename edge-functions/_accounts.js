@@ -2,23 +2,19 @@ import { isGroupName } from "./_link-model.js";
 import { getInstallation } from "./_installation.js";
 import { HttpError, isAccountName, json, logFailure } from "./_lib.js";
 import { sessionIdentity } from "./_session.js";
-import { getLinkStore, userKey } from "./_store.js";
+import { getLinkStore, userKey, strong } from "./_store.js";
 
 const admin = Object.freeze({ username: "admin", role: "admin" });
 export const isMemberName = value => isAccountName(value) && value !== "admin";
-const strong = { type: "json", consistency: "strong" };
 
-export async function readAccount(store, username) {
-  return isMemberName(username) ? store.get(userKey(username), strong) : null;
-}
+export const readAccount = async (store, username) => isMemberName(username) ? store.get(userKey(username), strong) : null;
 
 // Missing grants must never select an unrestricted listing or the root namespace.
-export function activeMember(row, username) {
-  return row?.enabled === true && row.username === username && Array.isArray(row.groups) && row.groups.every(isGroupName);
-}
+export const activeMember = (row, username) => row?.enabled === true && row.username === username &&
+  Array.isArray(row.groups) && row.groups.every(isGroupName);
 
-export function publicAccount(row) {
-  return { username: row.username, role: "member", groups: row.groups, enabled: row.enabled, revision: row.revision };
+export function publicAccount({ username, groups, enabled, revision }) {
+  return { username, role: "member", groups, enabled, revision };
 }
 
 export async function liveIdentity(store, username, version) {

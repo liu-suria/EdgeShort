@@ -5,7 +5,7 @@ import { domainRegistry, withVisitCounts, listGroups, readMappingPage } from "./
 import { indexDomains, publishedGroup, publishedLink } from "./_publication.js";
 import { LruMap } from "./_lru.js";
 
-const scopeHashes = new LruMap(32);
+const scopeHashes = /* @__PURE__ */ new LruMap(32);
 async function queryHash(scopes, needle, status) {
   const key = JSON.stringify([scopes, needle, status]);
   const hit = scopeHashes.get(key);

@@ -10,34 +10,28 @@ const rootKinds = new LruMap(CACHE_MAX);
 const CACHE_TTL_MS = 30_000;
 const EDGE_CACHE_NAME = "edgeshort-permanent-v2";
 const ROUTE_CACHE_NAME = "edgeshort-root-routing-v2";
-const EDGE_TTL_SECONDS = 24 * 60 * 60;
+const EDGE_TTL_SECONDS = 86_400;
 
 // Use the same GET key for every query string and every caller on this origin.
 const edgeKey = (origin, code) => new Request(new URL("/" + code, origin).href);
 
-let provider, handles;
+let handles = {};
 async function openEdgeCache(name = EDGE_CACHE_NAME) {
-  const caches = globalThis.caches;
-  if (provider !== caches) {
-    provider = caches;
-    handles = {};
-  }
-  if (!caches) return null;
-  // Only share completed opens. A cancelled request can leave its promise pending.
+  const { caches } = globalThis;
+  if (handles.provider !== caches) handles = { provider: caches };
+  if (!caches) return;
+  // A cancelled request may leave its open pending. Share only completed opens.
   const current = handles;
   if (current[name]) return current[name];
   try {
     const handle = await caches.open(name);
-    if (!handle) return null;
-    return current[name] ??= { name, handle };
-  } catch {
-    return null;
-  }
+    if (handle) return current[name] ??= { name, handle };
+  } catch { /* optional node cache */ }
 }
 
 function discard(edge) {
-  // A delayed failure must not discard a replacement or another provider's handle.
-  if (handles?.[edge.name] === edge) delete handles[edge.name];
+  // A delayed failure must not evict another provider's or a replacement handle.
+  if (handles[edge.name] === edge) delete handles[edge.name];
 }
 
 async function deleteEntry(key, name) {
@@ -67,7 +61,7 @@ export async function invalidate(code, origin) {
 }
 
 export function resetRedirectState() {
-  provider = handles = undefined;
+  handles = {};
   cache.clear();
   rootKinds.clear();
   epoch++;
@@ -75,7 +69,7 @@ export function resetRedirectState() {
 
 // If invalidation overtakes a pending put, drop the stale entry after it lands.
 async function cacheResponse(edge, key, value, seconds, generation) {
-  if (handles?.[edge.name] !== edge) return;
+  if (handles[edge.name] !== edge) return;
   try {
     await edge.handle.put(key, new Response(JSON.stringify(value), { headers: { "Cache-Control": `public, max-age=${seconds}` } }));
     if (generation !== epoch) await edge.handle.delete(key);

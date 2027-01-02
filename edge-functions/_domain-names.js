@@ -3,13 +3,9 @@ const primary = "vyu.cc";
 const alias = "667989.xyz";
 const platformHosts = new Set([primary, alias, "127.0.0.1", "localhost"]);
 
-export function platformOrigin(origin) {
-  return origin === "https://" + alias ? "https://" + primary : origin;
-}
+export const platformOrigin = origin => origin === "https://" + alias ? "https://" + primary : origin;
 
-export function isPlatformHost(hostname) {
-  return platformHosts.has(hostname.toLowerCase());
-}
+export const isPlatformHost = hostname => platformHosts.has(hostname.toLowerCase());
 
 export function isPlatformRequest(request) {
   const url = new URL(request.url);

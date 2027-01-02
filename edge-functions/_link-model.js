@@ -2,31 +2,22 @@ export const MAX_EXPIRY_DAYS = 36_500;
 export const MAX_URL_LENGTH = 2048;
 export const MAX_TITLE_LENGTH = 120;
 export const MAX_CODE_LENGTH = 16;
-export const CODE_PATTERN = new RegExp(`^[A-Za-z0-9_-]{1,${MAX_CODE_LENGTH}}$`);
-export const GROUP_PATTERN = new RegExp(`^[a-z][a-z0-9-]{0,${MAX_CODE_LENGTH - 1}}$`);
-const RESERVED_CODES = new Set([
-  "admin", "api", "favicon", "faviconico", "robots", "sitemap", "assets",
-  "edge-functions", "cloud-functions", "index", "login", "logout",
-]);
+export const CODE_PATTERN = /^[A-Za-z0-9_-]{1,16}$/;
+export const GROUP_PATTERN = /^[a-z][a-z0-9-]{0,15}$/;
+const RESERVED_CODES = /^(?:admin|api|favicon|faviconico|robots|sitemap|assets|edge-functions|cloud-functions|index|login|logout)$/i;
 
-export function isCodeShape(input) {
-  return typeof input === "string" && CODE_PATTERN.test(input) && !RESERVED_CODES.has(input.toLowerCase());
-}
+export const isCodeShape = input => typeof input === "string" && CODE_PATTERN.test(input) && !RESERVED_CODES.test(input);
 
-export function isGroupName(value) {
-  return isCodeShape(value) && GROUP_PATTERN.test(value);
-}
+export const isGroupName = value => isCodeShape(value) && GROUP_PATTERN.test(value);
 
 // Legacy records keep this identity when first edited, moved or upgraded.
 export const linkId = link => link.id || "legacy-root:" + link.code;
 
-export function linkPath(group, code) {
-  return group ? group + "/" + code : code;
-}
+export const linkPath = (group, code) => group ? group + "/" + code : code;
 
 export function splitLinkPath(path) {
-  const parts = path.split("/");
-  return parts.length === 1 ? { group: "", code: parts[0] } : { group: parts[0], code: parts[1] };
+  const [first, second] = path.split("/");
+  return second === undefined ? { group: "", code: first } : { group: first, code: second };
 }
 
 export function isLinkPath(path) {
@@ -57,10 +48,7 @@ export function normaliseUrl(input) {
   }
 }
 
-export function normaliseTitle(input) {
-  if (input === undefined || input === null) return "";
-  return String(input).trim().slice(0, MAX_TITLE_LENGTH);
-}
+export const normaliseTitle = input => String(input ?? "").trim().slice(0, MAX_TITLE_LENGTH);
 
 // An empty value deliberately means "never expires". The admin and API can
 // supply a whole number of days (for example, `3` means the link expires three
@@ -68,7 +56,7 @@ export function normaliseTitle(input) {
 // Invalid or past values are kept distinct so API handlers can return a useful
 // validation error.
 export function normaliseExpiry(input) {
-  if (input === undefined || input === null || String(input).trim() === "") return null;
+  if (input == null || String(input).trim() === "") return null;
   if (typeof input === "number") {
     if (!Number.isSafeInteger(input) || input < 1 || input > MAX_EXPIRY_DAYS) return undefined;
     return new Date(Date.now() + input * 86_400_000).toISOString();
@@ -94,6 +82,4 @@ export function makeCode() {
   return code;
 }
 
-export function isExpired(record) {
-  return Boolean(record?.expiresAt) && Date.parse(record.expiresAt) <= Date.now();
-}
+export const isExpired = record => Boolean(record?.expiresAt) && Date.parse(record.expiresAt) <= Date.now();

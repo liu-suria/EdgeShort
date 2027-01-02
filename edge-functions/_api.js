@@ -14,31 +14,25 @@ const CORS_HEADERS = {
 const USAGE_WRITE_GAP_MS = 10 * 60_000;
 const usageByStore = new WeakMap();
 
-export function apiJson(data, status = 200, headers = {}) {
-  return json(data, status, { ...CORS_HEADERS, ...headers });
-}
+export const apiJson = (data, status, headers) => json(data, status, { ...CORS_HEADERS, ...headers });
 
-export function apiOptions() {
-  return new Response(null, { status: 204, headers: CORS_HEADERS });
-}
+export const apiOptions = () => new Response(null, { status: 204, headers: CORS_HEADERS });
 
-function apiToken(request) {
-  const authorization = request.headers.get("Authorization") || "";
-  const bearer = authorization.match(/^Bearer\s+([^\s]+)$/i)?.[1];
-  return bearer || request.headers.get("X-API-Key") || "";
+function apiToken({ headers }) {
+  return headers.get("Authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1] || headers.get("X-API-Key") || "";
 }
 
 // lastUsedAt goes to its own blob and is throttled, so authenticating never
 // rewrites (and can never clobber) the key record itself.
 function touchUsage(store, id, context) {
-  let lastUsageWrite = usageByStore.get(store);
-  if (!lastUsageWrite) {
-    lastUsageWrite = new LruMap(200);
-    usageByStore.set(store, lastUsageWrite);
+  let writes = usageByStore.get(store);
+  if (!writes) {
+    writes = new LruMap(200);
+    usageByStore.set(store, writes);
   }
   const now = Date.now();
-  if (now - (lastUsageWrite.get(id) || 0) < USAGE_WRITE_GAP_MS) return;
-  lastUsageWrite.set(id, now);
+  if (now - (writes.get(id) || 0) < USAGE_WRITE_GAP_MS) return;
+  writes.set(id, now);
   const task = store.setJSON(usageKey(id), { at: new Date(now).toISOString() }).catch(() => {});
   context.waitUntil?.(task);
 }

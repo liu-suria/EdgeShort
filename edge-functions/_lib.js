@@ -36,11 +36,12 @@ export function json(data, status = 200, headers = {}) {
 }
 
 export function toBase64Url(bytes) {
-  let binary = "";
   const array = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  // Bound the argument count for larger inputs.
-  if (array.length <= 8192) binary = String.fromCharCode.apply(null, array);
-  else for (const byte of array) binary += String.fromCharCode(byte);
+  // Limit arguments for large inputs without slicing the common small ones.
+  let binary = "";
+  for (let i = 0; i < array.length; i += 8192) {
+    binary += String.fromCharCode.apply(null, array.length <= 8192 ? array : array.subarray(i, i + 8192));
+  }
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
@@ -48,19 +49,16 @@ export function timingSafeEqual(left, right) {
   if (typeof left !== "string" || typeof right !== "string") return false;
   let mismatch = left.length ^ right.length;
   const length = Math.max(left.length, right.length);
-  for (let index = 0; index < length; index += 1) {
-    mismatch |= (left.charCodeAt(index) || 0) ^ (right.charCodeAt(index) || 0);
+  for (let i = 0; i < length; i++) {
+    // XOR coerces out-of-range NaN to zero. The length mismatch is retained above.
+    mismatch |= left.charCodeAt(i) ^ right.charCodeAt(i);
   }
   return mismatch === 0;
 }
 
-export async function hashSecret(value) {
-  return toBase64Url(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
-}
+export const hashSecret = async value => toBase64Url(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
 
-export function isAccountName(value) {
-  return typeof value === "string" && /^[a-z][a-z0-9_-]*$/.test(value);
-}
+export const isAccountName = value => typeof value === "string" && /^[a-z][a-z0-9_-]*$/.test(value);
 
 export function clientIp(request) {
   const headers = request.headers;
@@ -68,9 +66,7 @@ export function clientIp(request) {
     .split(",")[0].trim().slice(0, 64) || "unknown";
 }
 
-export function makeRecordId() {
-  return toBase64Url(crypto.getRandomValues(new Uint8Array(18)));
-}
+export const makeRecordId = () => toBase64Url(crypto.getRandomValues(new Uint8Array(18)));
 
 export const isObject = value => value !== null && typeof value === "object" && !Array.isArray(value);
 

@@ -2,7 +2,7 @@ import { MEMBER_SEPARATOR } from "../link-query.js";
 import { listedJSON } from "./_listed-json.js";
 import { writeIfNew } from "./_blob.js";
 import { linkId } from "./_link-model.js";
-import { getRecord, linkPrefix, mapLimit, READ_CONCURRENCY, recordKey } from "./_store.js";
+import { getRecord, linkPrefix, mapLimit, READ_CONCURRENCY, recordKey, strong } from "./_store.js";
 import { legacyCounter, visitsKey } from "./_visit-counts.js";
 
 export { domainRegistry, domainRegistryKey, getLinkStore, getRecord, mapLimit, READ_CONCURRENCY, recordKey,
@@ -59,7 +59,7 @@ export async function stageLinkMove(store, from, record) {
     await saveRecord(store, record);
   }
   if (counter.count || counter.at) await store.setJSON(visitsKey(to), counter);
-  else if (await store.get(visitsKey(to), { type: "json", consistency: "strong" })) await store.delete(visitsKey(to));
+  else if (await store.get(visitsKey(to), strong)) await store.delete(visitsKey(to));
   return true;
 }
 

@@ -1,3 +1,4 @@
+import { strong } from "./_store.js";
 import { isObject } from "./_lib.js";
 import { LruMap } from "./_lru.js";
 
@@ -11,21 +12,17 @@ const MAX_CHARS = 3 * 1024 * 1024;
 
 // COS returns quoted ETags in response headers and may XML-escape the
 // quotes in a listing. Unknown, empty and weak validators bypass reuse.
-function validator(tag) {
-  if (typeof tag !== "string") return;
-  const match = /^(?:"([a-f\d]{32,64})"|&quot;([a-f\d]{32,64})&quot;|([a-f\d]{32,64}))$/i.exec(tag);
-  return match && (match[1] || match[2] || match[3]);
-}
+const validator = tag => typeof tag === "string" && /^("|&quot;)?([a-f\d]{32,64})\1$/i.exec(tag)?.[2];
 
 export async function listedJSON(store, { key, etag }) {
   const version = validator(etag);
-  if (!version || !store.getWithHeaders) return store.get(key, { type: "json", consistency: "strong" });
-  let cache = stores.get(store);
-  if (!cache) {
-    cache = { bodies: new LruMap(Infinity), chars: 0 };
-    stores.set(store, cache);
+  if (!version || !store.getWithHeaders) return store.get(key, strong);
+  let bodies = stores.get(store);
+  if (!bodies) {
+    bodies = new LruMap(Infinity);
+    bodies.chars = 0;
+    stores.set(store, bodies);
   }
-  const { bodies } = cache;
   const hit = bodies.get(key);
   if (hit?.version === version) return typeof hit.data === "string" ? JSON.parse(hit.data) : { ...hit.data };
 
@@ -37,13 +34,11 @@ export async function listedJSON(store, { key, etag }) {
   // earlier version. A delayed old GET also cannot satisfy a newer LIST.
   if (validator(headers.etag) === version && body.length <= MAX_CHARS) {
     const flat = isObject(value) && !Object.values(value).some(item => item && typeof item === "object");
-    const entry = { version, length: body.length, data: flat ? Object.freeze(value) : body };
-    cache.chars -= bodies.get(key)?.length ?? 0;
-    bodies.set(key, entry);
-    cache.chars += entry.length;
-    while (bodies.size > MAX_ENTRIES || cache.chars > MAX_CHARS) {
+    bodies.chars += body.length - (bodies.get(key)?.length ?? 0);
+    bodies.set(key, { version, length: body.length, data: flat ? Object.freeze(value) : body });
+    while (bodies.size > MAX_ENTRIES || bodies.chars > MAX_CHARS) {
       const [oldest, removed] = bodies.entries().next().value;
-      cache.chars -= removed.length;
+      bodies.chars -= removed.length;
       bodies.delete(oldest);
     }
     if (flat) return { ...value };

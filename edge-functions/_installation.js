@@ -1,10 +1,10 @@
+import { strong } from "./_store.js";
 import { writeIfNew } from "./_blob.js";
 import { HttpError, toBase64Url } from "./_lib.js";
 
 const configKey = "system/installation.json";
 const bootstrapKey = "system/bootstrap.json";
 const setupKey = code => "setup/" + code + ".json";
-const strong = { type: "json", consistency: "strong" };
 const randomSecret = bytes => toBase64Url(crypto.getRandomValues(new Uint8Array(bytes)));
 
 export function getInstallation(store) {

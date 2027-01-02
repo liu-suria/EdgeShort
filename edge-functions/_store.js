@@ -2,11 +2,11 @@ import { pathFile } from "../link-query.js";
 import { isLinkPath } from "./_link-model.js";
 import { getStore } from "@edgeone/pages-blob";
 
-const STORE_NAME = "edgeshort-links";
 export const READ_CONCURRENCY = 25;
+export const strong = { type: "json", consistency: "strong" };
 
-let factory = () => getStore(STORE_NAME);
-let instance = null;
+let factory = () => getStore("edgeshort-links");
+let instance;
 
 export function getLinkStore() {
   // Makers creates this Blob namespace automatically on its first use. No
@@ -24,26 +24,24 @@ export const linkPrefix = "links/";
 export const recordKey = code => linkPrefix + pathFile(code);
 export const userPrefix = "users/";
 export const userKey = name => userPrefix + name + ".json";
-export const rateKey = (id) => `ratelimit/${id}.json`;
+export const ratePrefix = "ratelimit/";
+export const rateKey = id => ratePrefix + id + ".json";
 
 export const domainRegistryKey = "domains/registry.json";
 
-export async function domainRegistry(store) {
-  return await store.get(domainRegistryKey, { type: "json", consistency: "strong" }) ?? [];
-}
+export const domainRegistry = async store => await store.get(domainRegistryKey, strong) ?? [];
 
 export const asObject = (value) => (value && typeof value === "object" ? value : null);
 
 export async function mapLimit(items, limit, fn) {
   const results = new Array(items.length);
   let next = 0;
-  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
     while (next < items.length) {
-      const index = next++;
-      results[index] = await fn(items[index]);
+      const i = next++;
+      results[i] = await fn(items[i]);
     }
-  });
-  await Promise.all(workers);
+  }));
   return results;
 }
 
