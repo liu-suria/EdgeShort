@@ -3,7 +3,8 @@ import test from "node:test";
 import { escapeHtml, formatDate, formatDateTime, formatNumber, remainingDays } from "../admin/format.js";
 import { setLanguage } from "../admin/i18n.js";
 
-const at = "2026-03-09T12:30:00Z";
+// Local time, so the expected calendar date holds in every time zone.
+const at = new Date(2026, 2, 9, 12, 30).toISOString();
 
 test("absent and invalid times never become the epoch", () => {
   for (const language of ["zh", "en"]) {

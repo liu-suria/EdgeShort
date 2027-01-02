@@ -22,8 +22,17 @@ function mountPopover(control) {
     <span class="qr-caption">${caption}</span><button class="button button-quiet" type="button" data-download-qr>${t("saveQrCode")}</button></div>`);
 }
 
+// The trigger can sit anywhere along a long address, so keep the code on screen.
+function placePopover(popover) {
+  popover.style.translate = "none";
+  const { left, width } = popover.getBoundingClientRect();
+  const limit = document.documentElement.clientWidth - width - 12;
+  popover.style.translate = Math.max(12, Math.min(left, limit)) - left + "px 0";
+}
+
 async function renderQr(control) {
   mountPopover(control);
+  placePopover($(".qr-popover", control));
   const holder = $(".qr-canvas", control);
   const loaded = await loadLibrary();
   if (holder.dataset.ready) return true;
@@ -69,6 +78,9 @@ export function enableQr(panel) {
   panel.addEventListener("focusout", event => {
     const control = event.target.closest(".qr-control");
     if (control && !control.contains(event.relatedTarget)) control.removeAttribute("data-pinned");
+  });
+  window.addEventListener("resize", () => {
+    for (const popover of panel.querySelectorAll(".qr-popover")) if (popover.offsetWidth) placePopover(popover);
   });
   document.addEventListener("keydown", event => {
     if (event.key !== "Escape") return;

@@ -341,3 +341,5 @@ export const locale = () => language === "zh" ? "zh-CN" : "en-US";
 export function t(key, values = {}) {
   return (translations[language][key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? "");
 }
+// Keeps the key, so a message on screen can follow a later language change.
+export const localError = (key, values) => Object.assign(new Error(t(key, values)), { i18n: { key, values } });

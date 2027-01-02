@@ -79,12 +79,14 @@ test("every admin module is versioned, preloaded and cached together", async () 
   assert.ok(html.indexOf("importmap") < html.indexOf("modulepreload"));
   assert.ok(html.includes(`/admin/style.css?v=${entry[2]}"`));
   const modules = [...admin, "link-query.js"].map(file => "/" + file);
+  for (const path of [...modules, "/admin/style.css", "/admin/qrcode.min.js"]) {
+    const rule = headers.find(item => item.source === path);
+    assert.deepEqual(rule?.headers, [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }], path);
+  }
   for (const path of modules) {
     const url = path + "?v=" + entry[2];
     if (path !== "/admin/app.js") assert.equal(imports[path], url, path);
     assert.ok(preloads.includes(url), path + " is not preloaded");
-    const rule = headers.find(item => item.source === path);
-    assert.match(rule?.headers.find(item => item.key === "Cache-Control")?.value ?? "", /max-age=86400/, path);
   }
   assert.equal(preloads.length, modules.length);
   assert.equal(Object.keys(imports).length, modules.length - 1);

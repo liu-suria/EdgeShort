@@ -3,24 +3,54 @@ import { t } from "./i18n.js";
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const origin = () => window.location.origin;
 
-const TRANSLATED = { i18n: "textContent", i18nPlaceholder: "placeholder", i18nLabel: "ariaLabel", i18nTitle: "title" };
+const TRANSLATED = { i18nPlaceholder: "placeholder", i18nLabel: "ariaLabel", i18nTitle: "title" };
 export function translate(root) {
   for (const node of root.querySelectorAll("[data-i18n], [data-i18n-placeholder], [data-i18n-label], [data-i18n-title]")) {
+    if (node.dataset.i18n) node.textContent = t(node.dataset.i18n, JSON.parse(node.dataset.i18nValues ?? "{}"));
     for (const [name, property] of Object.entries(TRANSLATED)) {
       if (node.dataset[name]) node[property] = t(node.dataset[name]);
     }
   }
 }
 
-let toastTimer;
-export function showToast(message) {
-  const toast = $("#toast");
-  // Reopening the popover lifts it above a dialog opened since the last message.
-  if (toast.matches(":popover-open")) toast.hidePopover();
-  toast.showPopover();
-  toast.textContent = message;
+// Shows an error, or clears the node. Server text stays as sent; our own text stays translatable.
+export function setMessage(node, error) {
+  node.textContent = error?.i18n ? t(error.i18n.key, error.i18n.values) : error?.message ?? "";
+  if (error?.i18n) {
+    node.dataset.i18n = error.i18n.key;
+    node.dataset.i18nValues = JSON.stringify(error.i18n.values ?? {});
+  } else {
+    delete node.dataset.i18n;
+    delete node.dataset.i18nValues;
+  }
+}
+
+const toast = $("#toast");
+// The popover top layer lifts the toast above an open dialog, where supported.
+const canPopover = typeof toast.showPopover === "function" && typeof toast.hidePopover === "function";
+let toastTimer, announcer;
+function hideToast() {
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.hidePopover(), 2600);
+  toast.classList.remove("show");
+  if (canPopover && toast.matches(":popover-open")) toast.hidePopover();
+  if (announcer) {
+    announcer.textContent = "";
+    announcer.className = "sr-only";
+    announcer = null;
+  }
+}
+export function showToast(message) {
+  hideToast();
+  toast.classList.add("show");
+  if (canPopover) toast.showPopover();
+  toast.textContent = message;
+  // A modal dialog makes everything outside it inert, so it announces for itself.
+  announcer = $("dialog[open] > [data-announcer]");
+  if (announcer) {
+    announcer.className = canPopover ? "sr-only" : "toast show";
+    announcer.textContent = message;
+  }
+  toastTimer = setTimeout(hideToast, 2600);
 }
 export async function copyText(text, message) {
   try { await navigator.clipboard.writeText(text); showToast(t(message)); }
@@ -34,6 +64,7 @@ export function lazyDialog(id, wire) {
     if (mounted) return mounted;
     document.body.append($("#" + id + "-template").content.cloneNode(true));
     const dialog = $("#" + id);
+    dialog.insertAdjacentHTML("afterbegin", '<div class="sr-only" role="status" aria-live="polite" data-announcer></div>');
     translate(dialog);
     dialog.querySelectorAll("[data-close]").forEach(button => button.addEventListener("click", () => dialog.close()));
     wire(dialog);

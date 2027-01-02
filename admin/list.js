@@ -3,7 +3,7 @@ import { request, sessionExpired } from "./api.js";
 import { escapeHtml, formatDate, formatNumber } from "./format.js";
 import { t } from "./i18n.js";
 import { currentGroup, isAdmin, state } from "./state.js";
-import { $, origin, showToast } from "./ui.js";
+import { $, origin, setMessage, showToast } from "./ui.js";
 
 const el = {
   loading: $("#loading-state"), error: $("#list-error"), partial: $("#partial-page"), empty: $("#empty-state"),
@@ -14,7 +14,7 @@ const linkPath = path => "/api/links/" + path.split("/").map(encodeURIComponent)
 
 // Every load or local change takes the next number, so a slower reply is ignored.
 let listRequest = 0;
-let searchTimer = null, listError = "";
+let searchTimer = null, listError = null;
 let pageHistory = [""], nextCursor = null, displayedQuery = null;
 const pageKey = () => JSON.stringify([state.groupFilter, el.search.value.trim(), pageHistory.at(-1)]);
 const completePage = () => displayedQuery === pageKey() && pageHistory.length === 1 && !nextCursor;
@@ -68,7 +68,7 @@ function renderLinks() {
   const searching = Boolean(el.search.value.trim() || partial);
   const blank = !listError && links.length === 0;
   el.error.hidden = !listError;
-  $("p", el.error).textContent = listError;
+  setMessage($("p", el.error), listError);
   el.partial.hidden = !blank || !partial;
   el.noMatch.hidden = !blank || !searching || partial;
   el.empty.hidden = !blank || searching;
@@ -146,7 +146,7 @@ function renderGroups() {
 export function renderList() { renderGroups(); renderLinks(); }
 
 export function displayPage(data) {
-  listError = "";
+  listError = null;
   nextCursor = data.nextCursor; displayedQuery = pageKey();
   state.links = data.links; state.groups = data.groups;
   setLoading(false);
@@ -169,7 +169,7 @@ export async function loadLinks() {
   } catch (error) {
     if (!current()) return;
     if (error.status === 401) return sessionExpired();
-    displayedQuery = null; listError = error.message;
+    displayedQuery = null; listError = error;
     setLoading(false); renderLinks();
   }
 }
@@ -177,7 +177,7 @@ export async function loadLinks() {
 export function clearList() {
   clearTimeout(searchTimer);
   listRequest++; resetPages();
-  listError = ""; displayedQuery = null;
+  listError = null; displayedQuery = null;
   state.links = []; state.groups = []; state.groupFilter = "*";
   el.search.value = "";
   setLoading(false);
@@ -229,7 +229,7 @@ export async function changeDefault(name, defaultCode) {
 }
 
 export function showCreatedGroup(group) {
-  listError = ""; listRequest++; resetPages();
+  listError = null; listRequest++; resetPages();
   state.groups = [...state.groups.filter(item => item.name !== group.name), group].sort((a, b) => a.name.localeCompare(b.name));
   state.groupFilter = group.name; state.links = []; el.search.value = ""; displayedQuery = pageKey();
   setLoading(false); renderList();

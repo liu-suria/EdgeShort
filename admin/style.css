@@ -86,7 +86,8 @@ label, legend { display: block; padding: 0; font-size: .8125rem; font-weight: 60
 label small { color: var(--muted); font-size: .75rem; font-weight: 400; }
 input, select { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 10px; outline: none; color: var(--text); background: var(--surface); transition: border-color .15s, box-shadow .15s; }
 input::placeholder { color: var(--muted); }
-input:focus-visible, select:focus-visible { outline: none; }
+/* High contrast drops the ring below and paints this outline instead. */
+input:focus-visible, select:focus-visible { outline-color: transparent; }
 :is(input, select):focus { border-color: var(--accent-end); box-shadow: 0 0 0 3px var(--ring); }
 select { padding-right: 38px; appearance: none; background: var(--surface) var(--chevron) right 10px center / 18px no-repeat; text-overflow: ellipsis; cursor: pointer; }
 input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--fill); }
@@ -155,11 +156,12 @@ kbd { position: absolute; top: 8px; right: 8px; padding: 0 5px; border: 1px soli
 .short-url { min-width: 0; overflow: hidden; margin-right: 4px; color: var(--text); font-weight: 600; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
 .address-row[data-kind="platform"][data-label] .short-url { color: var(--muted); font-weight: 400; }
 .qr-control { position: relative; flex: none; }
-.qr-popover { position: absolute; z-index: 4; top: calc(100% + 6px); left: -94px; display: grid; width: 220px; padding: 13px; justify-items: center; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); visibility: hidden; opacity: 0; }
+.qr-popover { position: absolute; z-index: 4; top: calc(100% + 6px); left: -94px; display: none; width: 220px; padding: 13px; justify-items: center; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
 .qr-popover::before { position: absolute; inset: -8px 0 auto; height: 8px; content: ""; }
-.qr-control:not([data-dismissed]):is(:focus-within, [data-pinned]) .qr-popover { visibility: visible; opacity: 1; transition: opacity .15s; }
+/* A hidden popover leaves the layout, or it could widen the page after a resize. */
+.qr-control:not([data-dismissed]):is(:focus-within, [data-pinned]) .qr-popover { display: grid; animation: fade-in .15s; }
 @media (hover: hover) {
-  .qr-control:not([data-dismissed]):hover .qr-popover { visibility: visible; opacity: 1; transition: opacity .15s; }
+  .qr-control:not([data-dismissed]):hover .qr-popover { display: grid; animation: fade-in .15s; }
 }
 /* Scanners need the white margin, whatever the theme. */
 .qr-canvas { width: 192px; height: 192px; padding: 8px; border-radius: 8px; background: #ffffff; }
@@ -260,9 +262,8 @@ h4 + .copy-row { margin-top: 0; }
 .api-key-status { flex: none; padding-right: 8px; color: var(--muted); font-size: .8125rem; }
 .api-key-empty { padding: 12px 0; }
 
-/* The popover top layer keeps confirmations above an open dialog. */
-.toast { inset: auto auto 24px 50%; width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 10px 16px; border: 0; border-radius: 12px; color: var(--bg); background: var(--text); box-shadow: var(--shadow); font-weight: 500; translate: -50% 0; pointer-events: none; }
-.toast:popover-open { animation: toast-in .2s cubic-bezier(.2, .8, .2, 1); }
+.toast { position: fixed; z-index: 5; display: none; inset: auto auto 24px 50%; width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 10px 16px; border: 0; border-radius: 12px; color: var(--bg); background: var(--text); box-shadow: var(--shadow); font-weight: 500; translate: -50% 0; pointer-events: none; }
+.toast.show { display: block; animation: toast-in .2s cubic-bezier(.2, .8, .2, 1); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
 
 /* Rows become cards once the columns no longer fit. */
@@ -319,6 +320,16 @@ h4 + .copy-row { margin-top: 0; }
   .dialog-actions .button { flex: 1; }
   .input-row:not(.notice .input-row) { flex-wrap: wrap; }
   .input-row:not(.notice .input-row) > * { flex: 1 1 100%; }
+}
+/* High contrast replaces backgrounds, which is all that masked icons and the selected tab have. */
+@media (forced-colors: active) {
+  .icon-action::before, .loading-state::before { forced-color-adjust: none; background: ButtonText; }
+  .icon-action:is(:hover, :focus-visible)::before { background: Highlight; }
+  .loading-state::before { background: GrayText; }
+  #group-tabs [aria-selected="true"] { forced-color-adjust: none; color: HighlightText; background: Highlight; }
+  .qr-canvas { forced-color-adjust: none; }
+  .toast { border: 1px solid; }
+  select { appearance: auto; background-image: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after, ::backdrop { animation: none !important; transition: none !important; }

@@ -1,11 +1,11 @@
 import { clearAgent, openAgentDialog } from "./agent.js";
 import { connectSession, request } from "./api.js";
 import { clearDialogs, openLinkDialog } from "./dialogs.js";
-import { getLanguage, setLanguage, t } from "./i18n.js";
+import { getLanguage, localError, setLanguage, t } from "./i18n.js";
 import { changeDefault, clearList, deleteLink, displayPage, loadLinks, renderList } from "./list.js";
 import { downloadQr, enableQr, toggleQr } from "./qr.js";
 import { isAdmin, state } from "./state.js";
-import { $, copyText, translate } from "./ui.js";
+import { $, copyText, setMessage, translate } from "./ui.js";
 
 const LANGUAGE_KEY = "edgeshort:language", PENDING_KEY = "edgeshort:pending-login";
 const loginView = $("#login-view"), setupView = $("#setup-view"), dashboard = $("#dashboard");
@@ -36,10 +36,10 @@ function showView(view) {
   $("#current-user").textContent = state.user?.username ?? "";
 }
 function clearPrivateView() { clearDialogs(); clearAgent(); clearList(); }
-function showLogin(message = "") {
+function showLogin(error) {
   state.user = null; clearPrivateView();
   showView(loginView);
-  if (message) loginError.textContent = message;
+  if (error) setMessage(loginError, error);
   password.focus();
 }
 function showSetup(needsProof) {
@@ -55,7 +55,7 @@ function showDashboard(user, page) {
   clearPrivateView();
   $("#users-button").hidden = $("#new-group").hidden = !isAdmin();
   sessionStorage.removeItem(PENDING_KEY);
-  loginError.textContent = "";
+  setMessage(loginError, null);
   showView(dashboard);
   if (page) displayPage(page); else loadLinks();
   if (openPairOnLogin) { openPairOnLogin = false; openAgentDialog(); }
@@ -78,21 +78,21 @@ $("#setup-form").addEventListener("submit", async event => {
   event.preventDefault();
   const form = event.currentTarget, button = $("button[type=submit]", form), errorBox = $("#setup-error");
   const username = $("#setup-name").value.trim();
-  if ($("#setup-password").value !== $("#setup-confirm").value) { errorBox.textContent = t("mismatch"); return; }
-  button.disabled = true; errorBox.textContent = "";
+  if ($("#setup-password").value !== $("#setup-confirm").value) return setMessage(errorBox, localError("mismatch"));
+  button.disabled = true; setMessage(errorBox, null);
   try {
     await request("/api/auth/setup", { method: "POST", body: { username, password: $("#setup-password").value, setupCode: $("#setup-proof").value.trim() } });
     form.reset(); $("#username").value = username;
     const session = await request("/api/auth/session?dashboard=1");
     if (session.authenticated) showDashboard(session.user, session.page);
-    else showLogin(t("sessionMissing"));
+    else showLogin(localError("sessionMissing"));
   } catch (error) {
-    if (error.status === 409 && !(await request("/api/auth/session")).needsSetup) showLogin(error.message);
-    else errorBox.textContent = error.message;
+    if (error.status === 409 && !(await request("/api/auth/session")).needsSetup) showLogin(error);
+    else setMessage(errorBox, error);
   } finally { button.disabled = false; }
 });
 loginForm.addEventListener("submit", async event => {
-  event.preventDefault(); loginError.textContent = "";
+  event.preventDefault(); setMessage(loginError, null);
   const button = $("button[type=submit]", loginForm);
   button.disabled = true;
   try {
@@ -100,11 +100,11 @@ loginForm.addEventListener("submit", async event => {
     password.value = "";
     sessionStorage.setItem(PENDING_KEY, "1");
     const session = await request("/api/auth/session?dashboard=1");
-    if (!session.authenticated) throw new Error(t("sessionMissing"));
+    if (!session.authenticated) throw localError("sessionMissing");
     // Staying in the same document avoids a second authentication check during navigation.
     history.replaceState(null, "", "/admin/?view=links");
     showDashboard(session.user, session.page);
-  } catch (error) { loginError.textContent = error.message; }
+  } catch (error) { setMessage(loginError, error); }
   finally { button.disabled = false; }
 });
 $("#toggle-password").addEventListener("click", event => {
@@ -147,7 +147,7 @@ if (!/Mac|iP/.test(navigator.platform)) $("#search-shortcut").textContent = "Ctr
     const data = await request("/api/auth/session?dashboard=1");
     if (data.needsSetup) return showSetup(data.needsProof);
     if (data.authenticated) return showDashboard(data.user, data.page);
-    showLogin(pendingLogin ? t("sessionMissing") : "");
-  } catch { showLogin(pendingLogin ? t("sessionUnknown") : ""); }
+    showLogin(pendingLogin && localError("sessionMissing"));
+  } catch { showLogin(pendingLogin && localError("sessionUnknown")); }
 })();
 applyLanguage();
