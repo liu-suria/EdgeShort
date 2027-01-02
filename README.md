@@ -196,7 +196,7 @@ test/                     # `npm test` (in-memory Blob stand-in, no network)
 - **Login limiter**: 5 wrong passwords within 15 minutes locks that client IP out for the rest of the window. The IP comes from `EO-Connecting-IP` (falling back to `X-Real-IP` / `X-Forwarded-For`).
 - **Sessions** use signed cookies; member sessions also verify the current account and its session version; the signing key persists in the private installation record.
 - `PATCH` only changes the fields you send.
-- Admin static files (`app.js`, `style.css`, `qrcode.min.js`) are cached for a day; bump the `?v=` in `admin/index.html` whenever you change them.
+- Admin scripts and styles are cached for a day. Whenever one changes, replace the shared `?v=` version throughout `admin/index.html`, including the import map. New modules also need a cache rule in `edgeone.json`.
 - `.github/workflows/test.yml` runs `npm test` on every push and pull request.
 - Redirects return `302`, so changing a destination never fights a browser's permanent cache.
 - Keep the private installation record and bootstrap code out of source control.

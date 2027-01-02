@@ -101,6 +101,35 @@ test("standalone error pages inherit landing colors, escape codes and never cach
   }
 });
 
+test("text and primary buttons meet WCAG AA in both themes", async () => {
+  const luminance = color => color.match(/[\da-f]{2}/gi).map(hex => parseInt(hex, 16) / 255)
+    .map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+    .reduce((sum, value, i) => sum + value * [.2126, .7152, .0722][i], 0);
+  const contrast = (a, b) => {
+    const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+    return (high + .05) / (low + .05);
+  };
+  const html = await shortLinkErrorPage("missing", "x").text();
+  for (const [name, text, surface, ink, extra] of [
+    ["landing", await read("index.html"), "card", "ink", ["leaf"]],
+    ["error", html, "card", "ink", []],
+    ["admin", await read("admin/style.css"), "surface", "text", ["success", "danger"]],
+  ]) {
+    const [light, dark] = palettes(text);
+    for (const [theme, colors] of [["light", light], ["dark", { ...light, ...dark }]]) {
+      for (const color of [ink, "muted", "accent", ...extra]) {
+        for (const ground of ["bg", surface]) {
+          const ratio = contrast(colors[color], colors[ground]);
+          assert.ok(ratio >= 4.5, [name, theme, color, ground, ratio.toFixed(2)].join(" "));
+        }
+      }
+      assert.ok(contrast(colors.accent, colors["accent-soft"]) >= 4.5, name + " " + theme + " accent-soft");
+      for (const fill of ["fill", "fill-hover"]) if (colors[fill]) assert.ok(contrast("#ffffff", colors[fill]) >= 4.5, name + " " + fill);
+      if (colors.hover) assert.ok(contrast(colors.muted, colors.hover) >= 4.5, name + " " + theme + " muted on hover");
+    }
+  }
+});
+
 test("Makers preserves security headers and uncached management HTML", async () => {
   const config = JSON.parse(await read("edgeone.json"));
   const headers = path => new Headers(config.headers.find(rule => rule.source === path).headers.map(h => [h.key, h.value]));

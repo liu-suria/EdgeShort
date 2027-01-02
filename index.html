@@ -4,51 +4,55 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#fff7ec">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf7f2">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#171210">
 <meta name="color-scheme" content="light dark">
 <title>柿柿短链 — 轻巧、无广告、跳得快</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
-:root{--bg:#fff7ec;--card:#fffdf9;--ink:#3a2314;--muted:#8a6a55;--line:#f1dcc4;--accent:#e8651c;--accent-2:#f6a04d;--accent-soft:#fde6d0;--leaf:#6f8f3a;font-family:ui-sans-serif,system-ui,-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
-@media(prefers-color-scheme:dark){:root{--bg:#1f1510;--card:#2a1c14;--ink:#fbeedd;--muted:#c3a58d;--line:#43301f;--accent:#ff8a3d;--accent-2:#ffb066;--accent-soft:#4a2c17}}
+:root{color-scheme:light dark;--bg:#faf7f2;--card:#fffefc;--ink:#2b1f17;--muted:#6e5d50;--line:#ebe4da;--accent:#c2420d;--accent-2:#e8651c;--accent-soft:#fdf0e6;--leaf:#4c6528;--fill:#c2420d;--fill-hover:#a83708;--shadow:0 1px 2px rgba(60,35,15,.05),0 24px 56px -12px rgba(60,35,15,.14);font-family:ui-sans-serif,system-ui,-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+@media(prefers-color-scheme:dark){:root{--bg:#171210;--card:#1f1916;--ink:#f5eee6;--muted:#b5a598;--line:#362c26;--accent:#ff9152;--accent-2:#ffb27d;--accent-soft:#38221a;--leaf:#a9c47a;--shadow:0 1px 2px rgba(0,0,0,.3),0 24px 56px -12px rgba(0,0,0,.5)}}
 *{box-sizing:border-box}
-body{min-width:320px;min-height:100vh;margin:0;color:var(--ink);background:radial-gradient(700px 420px at 92% -6%,var(--accent-soft),transparent 70%),radial-gradient(520px 340px at -4% 70%,var(--accent-soft),transparent 72%),var(--bg)}
+body{min-width:320px;min-height:100vh;margin:0;color:var(--ink);background:radial-gradient(900px 360px at 50% -120px,var(--accent-soft),transparent) no-repeat,var(--bg);line-height:1.6;-webkit-font-smoothing:antialiased}
 a{color:inherit;text-decoration:none}
-.page{width:min(1080px,calc(100% - 40px));margin:0 auto}
-.top{display:flex;align-items:center;justify-content:space-between;height:84px}
-.brand{display:inline-flex;align-items:center;gap:9px;font-size:19px;font-weight:800;letter-spacing:.02em}
-.actions{display:flex;align-items:center;gap:10px}
-.ghost{padding:8px 14px;border:1px solid var(--line);border-radius:99px;background:transparent;color:var(--muted);font:inherit;font-size:14px;cursor:pointer}
-.ghost:hover{color:var(--ink);border-color:var(--accent-2)}
-.hero{display:grid;grid-template-columns:1.05fr .95fr;gap:48px;align-items:center;padding:clamp(28px,6vw,72px) 0 56px}
-.eyebrow{display:inline-block;padding:6px 12px;border-radius:99px;background:var(--accent-soft);color:var(--accent);font-size:13px;font-weight:700}
-h1{margin:18px 0 16px;font-size:clamp(38px,7vw,64px);line-height:1.08;letter-spacing:-.03em}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+h1,h2{text-wrap:balance}p{text-wrap:pretty}
+.icon{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.page{display:flex;width:min(1080px,calc(100% - 48px));min-height:100vh;flex-direction:column;margin:0 auto}
+.top{display:flex;align-items:center;justify-content:space-between;height:80px}
+.brand{display:inline-flex;align-items:center;gap:9px;border-radius:6px;font-size:18px;font-weight:700}
+.actions{display:flex;align-items:center;gap:4px}
+.ghost{display:inline-flex;min-width:44px;min-height:44px;align-items:center;justify-content:center;padding:0 14px;border:0;border-radius:99px;background:none;color:var(--muted);font:inherit;font-size:14px;cursor:pointer;transition:color .15s,background-color .15s}
+.hero{display:grid;grid-template-columns:1.05fr .95fr;gap:64px;align-items:center;padding:clamp(40px,8vw,104px) 0 clamp(56px,8vw,96px)}
+h1{margin:0 0 20px;font-size:clamp(40px,6.4vw,68px);line-height:1.1;letter-spacing:-.03em}
 h1 span,h1 em{display:block}h1 em{font-style:normal;color:var(--accent)}
-.intro{max-width:30em;margin:0;color:var(--muted);font-size:17px;line-height:1.8}
-.cta{display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin-top:30px}
-.btn{display:inline-flex;align-items:center;gap:8px;padding:14px 24px;border-radius:99px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;font-weight:800;box-shadow:0 12px 28px rgba(232,101,28,.28);transition:transform .15s}
-.btn:hover{transform:translateY(-2px)}
+.intro{max-width:30em;margin:0;color:var(--muted);font-size:17px;line-height:1.75}
+.cta{display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin-top:36px}
+.btn{display:inline-flex;min-height:50px;align-items:center;gap:8px;padding:0 24px;border-radius:99px;background:var(--fill);color:#ffffff;font-weight:600;transition:background-color .15s}
+.btn .icon{width:18px;height:18px;transition:transform .2s}
 .note{color:var(--muted);font-size:14px}
-.demo{border:1px solid var(--line);border-radius:26px;background:var(--card);box-shadow:0 30px 70px rgba(120,60,10,.13);overflow:hidden;transform:rotate(1.2deg)}
-.demo-head{display:flex;justify-content:space-between;padding:16px 22px;border-bottom:1px solid var(--line);color:var(--muted);font-size:13px}
-.ok{color:var(--leaf);font-weight:700}
-.row{padding:20px 22px;border-bottom:1px solid var(--line)}
-.row small{display:block;margin-bottom:6px;color:var(--muted);font-size:12px}
-.row b{display:block;word-break:break-all;font-size:17px}
-.row .short{color:var(--accent);font-size:21px}
-.arrow{display:grid;place-items:center;height:0;position:relative;z-index:1}
-.arrow span{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--accent);color:#fff;font-weight:800;transform:translateY(-1px)}
-.stats{display:grid;grid-template-columns:1fr 1fr}
-.stats div{padding:16px 22px}.stats div+div{border-left:1px solid var(--line)}
-.stats small{color:var(--muted);font-size:12px}.stats strong{display:block;margin-top:4px;font-size:20px}
-.feats{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;padding-bottom:56px}
-.feat{padding:26px;border:1px solid var(--line);border-radius:20px;background:var(--card)}
-.feat i{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:var(--accent-soft);font-style:normal;font-size:21px}
-.feat h2{margin:16px 0 8px;font-size:18px}.feat p{margin:0;color:var(--muted);font-size:14.5px;line-height:1.75}
-footer{display:flex;justify-content:space-between;gap:12px;padding:26px 0 40px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
-@media(max-width:820px){.hero{grid-template-columns:1fr;gap:36px}.demo{transform:none}.feats{grid-template-columns:1fr}}
+.demo{border:1px solid var(--line);border-radius:22px;background:var(--card);box-shadow:var(--shadow);overflow:hidden}
+.demo-head{display:flex;justify-content:space-between;padding:16px 24px;border-bottom:1px solid var(--line);color:var(--muted);font-size:13px}
+.ok{color:var(--leaf);font-weight:600}
+.hop{position:relative;padding:24px}
+.hop small{display:block;margin-bottom:4px;color:var(--muted);font-size:13px}
+.hop b{display:block;font-weight:500;overflow-wrap:anywhere}
+.hop .short{font-size:22px;font-weight:650;letter-spacing:-.015em}
+.hop+.hop{padding-top:0}
+.hop .icon{display:block;width:20px;height:20px;margin-bottom:20px;color:var(--accent)}
+.stats{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line)}
+.stats div{padding:18px 24px}
+.stats small{color:var(--muted);font-size:13px}.stats strong{display:block;margin-top:2px;font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
+.feats{display:grid;grid-template-columns:repeat(3,1fr);gap:48px;padding:48px 0 80px;border-top:1px solid var(--line)}
+.feats .icon{display:block;width:24px;height:24px;color:var(--accent)}
+.feats h2{margin:16px 0 6px;font-size:17px;letter-spacing:-.01em}.feats p{margin:0;color:var(--muted);font-size:15px;line-height:1.7}
+footer{display:flex;justify-content:space-between;gap:12px;margin-top:auto;padding:24px 0 36px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+@media(hover:hover){.ghost:hover{color:var(--ink);background:var(--accent-soft)}.btn:hover{background:var(--fill-hover)}.btn:hover .icon{transform:translateX(3px)}}
+@media(max-width:820px){.hero{grid-template-columns:1fr;gap:48px}.feats{grid-template-columns:1fr;gap:32px}}
+@media(max-width:480px){.page{width:calc(100% - 40px)}.top{height:64px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
@@ -60,23 +64,21 @@ footer{display:flex;justify-content:space-between;gap:12px;padding:26px 0 40px;b
   <main>
     <section class="hero">
       <div>
-        <span class="eyebrow" data-i18n="eyebrow">轻量 · 无广告 · 带 API</span>
         <h1><span data-i18n="h1a">柿柿如意，</span><em data-i18n="h1b">一链直达。</em></h1>
         <p class="intro" data-i18n="intro">一个只属于你的短链接站点。点开就跳，中间没有广告、没有等待页，也不盯着访客看。</p>
-        <div class="cta"><a class="btn" href="/admin/"><span data-i18n="cta">开始管理链接</span><span aria-hidden="true">→</span></a><span class="note" data-i18n="note">需要管理员密码</span></div>
+        <div class="cta"><a class="btn" href="/admin/"><span data-i18n="cta">开始管理链接</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><span class="note" data-i18n="note">需要管理员密码</span></div>
       </div>
       <div class="demo" aria-hidden="true">
-        <div class="demo-head"><span data-i18n="dTitle">链接示例</span><span class="ok">● <span data-i18n="dOk">正常</span></span></div>
-        <div class="row"><small data-i18n="dShort">短链接</small><b class="short">go.example.com/shi</b></div>
-        <div class="arrow"><span>↓</span></div>
-        <div class="row"><small data-i18n="dTo">跳转到</small><b>https://example.com/your/very/long/link?utm=…</b></div>
+        <div class="demo-head"><span data-i18n="dTitle">链接示例</span><span class="ok" data-i18n="dOk">正常</span></div>
+        <div class="hop"><small data-i18n="dShort">短链接</small><b class="short">go.example.com/shi</b></div>
+        <div class="hop"><svg class="icon" viewBox="0 0 24 24"><path d="M12 4v16m-6-6 6 6 6-6"/></svg><small data-i18n="dTo">跳转到</small><b>https://example.com/your/very/long/link?utm=…</b></div>
         <div class="stats"><div><small data-i18n="dVisits">累计访问</small><strong>2,481</strong></div><div><small data-i18n="dExpire">有效期</small><strong data-i18n="dForever">长期有效</strong></div></div>
       </div>
     </section>
     <section class="feats">
-      <article class="feat"><i>⚡</i><h2 data-i18n="f1">秒开的跳转</h2><p data-i18n="f1t">直接在离你最近的边缘节点完成跳转，热门链接还会被缓存，几乎感觉不到停顿。</p></article>
-      <article class="feat"><i>🍊</i><h2 data-i18n="f2">干净，无广告</h2><p data-i18n="f2t">不插广告、不弹窗、不做中转页。链接失效或过期时，只会给访客一个清楚的提示。</p></article>
-      <article class="feat"><i>🔑</i><h2 data-i18n="f3">API 随手调用</h2><p data-i18n="f3t">在后台生成密钥，就能用脚本或自动化批量创建、修改、查询你的短链接。</p></article>
+      <article><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 13.5h6L10 21l9-11h-6.5L13 3Z"/></svg><h2 data-i18n="f1">秒开的跳转</h2><p data-i18n="f1t">直接在离你最近的边缘节点完成跳转，热门链接还会被缓存，几乎感觉不到停顿。</p></article>
+      <article><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.5c-5 0-8 2.7-8 6.7 0 3.8 3.2 6.3 8 6.3s8-2.5 8-6.3c0-4-3-6.7-8-6.7Zm0 0V3.5M8 9.7c1.5-.9 2.7-.6 4 .5 1.3-1.1 2.5-1.4 4-.5"/></svg><h2 data-i18n="f2">干净，无广告</h2><p data-i18n="f2t">不插广告、不弹窗、不做中转页。链接失效或过期时，只会给访客一个清楚的提示。</p></article>
+      <article><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9Zm3.200 1.300L20 4m-4 4 3 3m-6.5.5 2 2"/></svg><h2 data-i18n="f3">API 随手调用</h2><p data-i18n="f3t">在后台生成密钥，就能用脚本或自动化批量创建、修改、查询你的短链接。</p></article>
     </section>
   </main>
   <footer><span>© 2026 柿柿短链</span><span data-i18n="foot">好链接，柿柿顺心。</span></footer>
@@ -84,8 +86,8 @@ footer{display:flex;justify-content:space-between;gap:12px;padding:26px 0 40px;b
 <script>
 (() => {
   const copy = {
-    zh: { admin: "管理后台", eyebrow: "轻量 · 无广告 · 带 API", h1a: "柿柿如意，", h1b: "一链直达。", intro: "一个只属于你的短链接站点。点开就跳，中间没有广告、没有等待页，也不盯着访客看。", cta: "开始管理链接", note: "需要管理员密码", dTitle: "链接示例", dOk: "正常", dShort: "短链接", dTo: "跳转到", dVisits: "累计访问", dExpire: "有效期", dForever: "长期有效", f1: "秒开的跳转", f1t: "直接在离你最近的边缘节点完成跳转，热门链接还会被缓存，几乎感觉不到停顿。", f2: "干净，无广告", f2t: "不插广告、不弹窗、不做中转页。链接失效或过期时，只会给访客一个清楚的提示。", f3: "API 随手调用", f3t: "在后台生成密钥，就能用脚本或自动化批量创建、修改、查询你的短链接。", foot: "好链接，柿柿顺心。", title: "柿柿短链 — 轻巧、无广告、跳得快" },
-    en: { admin: "Admin", eyebrow: "LIGHT · AD-FREE · API", h1a: "Short links,", h1b: "sweetly direct.", intro: "A short-link site that is yours alone. Click and you are there: no ads, no interstitial page, no watching your visitors.", cta: "Manage links", note: "Admin password required", dTitle: "Example", dOk: "Active", dShort: "Short link", dTo: "Redirects to", dVisits: "Total visits", dExpire: "Expires", dForever: "Never", f1: "Instant redirects", f1t: "Redirects are served from the nearest edge node, and popular links are cached, so there is almost no pause.", f2: "Clean, no ads", f2t: "No ads, no pop-ups, no detour page. Expired or broken links show visitors a clear, friendly notice.", f3: "API when you need it", f3t: "Create a key in the admin and script or automate creating, editing and looking up your links.", foot: "Good links, good fortune.", title: "Shishi Links — light, ad-free, fast" },
+    zh: { admin: "管理后台", h1a: "柿柿如意，", h1b: "一链直达。", intro: "一个只属于你的短链接站点。点开就跳，中间没有广告、没有等待页，也不盯着访客看。", cta: "开始管理链接", note: "需要管理员密码", dTitle: "链接示例", dOk: "正常", dShort: "短链接", dTo: "跳转到", dVisits: "累计访问", dExpire: "有效期", dForever: "长期有效", f1: "秒开的跳转", f1t: "直接在离你最近的边缘节点完成跳转，热门链接还会被缓存，几乎感觉不到停顿。", f2: "干净，无广告", f2t: "不插广告、不弹窗、不做中转页。链接失效或过期时，只会给访客一个清楚的提示。", f3: "API 随手调用", f3t: "在后台生成密钥，就能用脚本或自动化批量创建、修改、查询你的短链接。", foot: "好链接，柿柿顺心。", title: "柿柿短链 — 轻巧、无广告、跳得快" },
+    en: { admin: "Admin", h1a: "Short links,", h1b: "sweetly direct.", intro: "A short-link site that is yours alone. Click and you are there: no ads, no interstitial page, no watching your visitors.", cta: "Manage links", note: "Admin password required", dTitle: "Example", dOk: "Active", dShort: "Short link", dTo: "Redirects to", dVisits: "Total visits", dExpire: "Expires", dForever: "Never", f1: "Instant redirects", f1t: "Redirects are served from the nearest edge node, and popular links are cached, so there is almost no pause.", f2: "Clean, no ads", f2t: "No ads, no pop-ups, no detour page. Expired or broken links show visitors a clear, friendly notice.", f3: "API when you need it", f3t: "Create a key in the admin and script or automate creating, editing and looking up your links.", foot: "Good links, good fortune.", title: "Shishi Links — light, ad-free, fast" },
   };
   let lang = "zh";
   try { lang = localStorage.getItem("edgeshort:language") === "en" ? "en" : "zh"; } catch {}
@@ -96,6 +98,7 @@ footer{display:flex;justify-content:space-between;gap:12px;padding:26px 0 40px;b
     document.title = text.title;
     document.querySelectorAll("[data-i18n]").forEach((node) => { node.textContent = text[node.dataset.i18n]; });
     button.textContent = lang === "zh" ? "EN" : "中文";
+    button.ariaLabel = lang === "zh" ? "Switch to English" : "切换至中文";
   };
   button.addEventListener("click", () => { lang = lang === "zh" ? "en" : "zh"; try { localStorage.setItem("edgeshort:language", lang); } catch {} render(); });
   render();

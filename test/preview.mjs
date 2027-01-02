@@ -36,7 +36,8 @@ async function loadRoutes(directory) {
 const routes = (await Promise.all(["edge-functions", "cloud-functions"].map(loadRoutes))).flat();
 routes.sort((a, b) => Number(a.catchAll) - Number(b.catchAll) || a.names.length - b.names.length);
 
-const staticFiles = new Set(["index.html", "link-query.js", "favicon.ico", "favicon.svg", "apple-touch-icon.png", "admin/index.html", "admin/app.js", "admin/style.css", "admin/qrcode.min.js", "admin/agent-guide.md", "admin/openapi.json", "connector/edgeshort.mjs"]);
+const staticFiles = new Set(["index.html", "link-query.js", "favicon.ico", "favicon.svg", "apple-touch-icon.png", "connector/edgeshort.mjs",
+  ...(await readdir(new URL("admin/", root))).map(file => "admin/" + file)]);
 const types = { md: "text/plain; charset=utf-8", json: "application/json; charset=utf-8", html: "text/html; charset=utf-8", css: "text/css", js: "text/javascript", mjs: "text/javascript", ico: "image/x-icon", svg: "image/svg+xml", png: "image/png" };
 
 async function dispatch(req, trustedLocalSetup) {

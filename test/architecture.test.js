@@ -14,9 +14,11 @@ for (const dir of ["edge-functions", "cloud-functions"]) {
   }
 }
 
+const admin = (await readdir(new URL("admin", root))).filter(file => file.endsWith(".js") && file !== "qrcode.min.js").map(file => "admin/" + file);
+
 test("Makers handler markers only occur as names of exported handlers", async () => {
   // Makers scans bundled text without checking the start of the identifier.
-  for (const file of [...functions, "link-query.js"]) {
+  for (const file of [...functions, ...admin, "link-query.js"]) {
     const url = new URL(file, root);
     const names = (await readFile(url, "utf8")).match(/[\w$]*onRequest[\w$]*/g);
     if (!names) continue;
@@ -30,7 +32,7 @@ test("Makers handler markers only occur as names of exported handlers", async ()
 
 test("runtime imports form a DAG, with password work confined to Cloud", async () => {
   const graph = new Map();
-  const files = ["middleware.js", "link-query.js", "admin/app.js", ...functions];
+  const files = ["middleware.js", "link-query.js", ...admin, ...functions];
   for (const file of files) {
     const source = await readFile(new URL(file, root), "utf8");
     const cloud = file.startsWith("cloud-functions/");
@@ -48,8 +50,8 @@ test("runtime imports form a DAG, with password work confined to Cloud", async (
       const target = posix.join(posix.dirname(file), specifier);
       assert.ok(files.includes(target), file + " imports outside runtime: " + target);
       if (file === "link-query.js") assert.fail("Shared query rules must be self-contained");
-      if (file === "admin/app.js") assert.equal(target, "link-query.js");
-      if (!cloud) assert.ok(target.startsWith("edge-functions/") || target === "link-query.js", file + " imports " + target);
+      if (admin.includes(file)) assert.ok(admin.includes(target) || target === "link-query.js", file + " imports " + target);
+      else if (!cloud) assert.ok(target.startsWith("edge-functions/") || target === "link-query.js", file + " imports " + target);
       dependencies.push(target);
     }
     graph.set(file, dependencies);
@@ -62,6 +64,30 @@ test("runtime imports form a DAG, with password work confined to Cloud", async (
     done.add(file);
   }
   for (const file of files) visit(file, []);
+  const reached = new Set();
+  (function reach(file) { if (!reached.has(file)) { reached.add(file); graph.get(file).forEach(reach); } })("admin/app.js");
+  for (const file of admin) assert.ok(reached.has(file), file + " is never loaded");
+});
+
+test("every admin module is versioned, preloaded and cached together", async () => {
+  const html = await readFile(new URL("admin/index.html", root), "utf8");
+  const { headers } = JSON.parse(await readFile(new URL("edgeone.json", root), "utf8"));
+  const { imports } = JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/s)[1]);
+  const entry = html.match(/<script type="module" src="(\/admin\/app\.js\?v=([\w-]+))">/);
+  const preloads = Array.from(html.matchAll(/<link rel="modulepreload" href="([^"]+)">/g), match => match[1]);
+  // Import maps must precede module requests, or the unversioned URL is fetched too.
+  assert.ok(html.indexOf("importmap") < html.indexOf("modulepreload"));
+  assert.ok(html.includes(`/admin/style.css?v=${entry[2]}"`));
+  const modules = [...admin, "link-query.js"].map(file => "/" + file);
+  for (const path of modules) {
+    const url = path + "?v=" + entry[2];
+    if (path !== "/admin/app.js") assert.equal(imports[path], url, path);
+    assert.ok(preloads.includes(url), path + " is not preloaded");
+    const rule = headers.find(item => item.source === path);
+    assert.match(rule?.headers.find(item => item.key === "Cache-Control")?.value ?? "", /max-age=86400/, path);
+  }
+  assert.equal(preloads.length, modules.length);
+  assert.equal(Object.keys(imports).length, modules.length - 1);
 });
 
 test("stored password digests interoperate with PBKDF2-SHA256 at 600,000 rounds", async () => {
