@@ -1,28 +1,26 @@
-import { timingSafeEqual, toBase64Url } from "./_lib.js";
+import { encoder, timingSafeEqual, toBase64Url } from "./_lib.js";
 
-const encoder = new TextEncoder();
 // The __Host- prefix prevents a subdomain from setting a competing session cookie.
 export const COOKIE_NAME = "__Host-edgeshort_session";
 const SESSION_MAX_AGE = 60 * 60 * 24 * 7;
 
-function parseCookies(request) {
+const cookiePattern = new RegExp(`(?:^|;)\\s*${COOKIE_NAME}\\s*=([^;]*)`, "g");
+function sessionToken(request) {
+  // Preserve last-cookie-wins without parsing unrelated values.
   const header = request.headers.get("Cookie") || "";
-  return header.split(";").reduce((cookies, part) => {
-    const index = part.indexOf("=");
-    if (index > 0) cookies[part.slice(0, index).trim()] = part.slice(index + 1).trim();
-    return cookies;
-  }, {});
+  let match, token = "";
+  while ((match = cookiePattern.exec(header))) token = match[1];
+  return token.trim();
 }
 
+let signingKey;
 async function hmac(value, secret) {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  return toBase64Url(await crypto.subtle.sign("HMAC", key, encoder.encode(value)));
+  if (!signingKey || signingKey.secret !== secret) {
+    const key = crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    signingKey = { secret, key };
+    key.catch(() => { if (signingKey?.key === key) signingKey = undefined; });
+  }
+  return toBase64Url(await crypto.subtle.sign("HMAC", await signingKey.key, encoder.encode(value)));
 }
 
 export async function createSession(sessionSecret, username = "admin", version = 1) {
@@ -33,7 +31,7 @@ export async function createSession(sessionSecret, username = "admin", version =
 }
 
 export async function sessionIdentity(request, sessionSecret) {
-  const token = parseCookies(request)[COOKIE_NAME] || "";
+  const token = sessionToken(request);
   const parts = token.split(".");
   // Existing signed three-part sessions were exclusively issued to the site admin.
   if (![3, 5].includes(parts.length) || !/^\d{10}$/.test(parts[0]) || !/^[A-Za-z0-9_-]{16,}$/.test(parts[1])) return null;

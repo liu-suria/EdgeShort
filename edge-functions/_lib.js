@@ -1,4 +1,5 @@
-const encoder = new TextEncoder();
+export const encoder = /* @__PURE__ */ new TextEncoder();
+const decoder = /* @__PURE__ */ new TextDecoder();
 
 export class HttpError extends Error {
   constructor(status, message, details) {
@@ -37,7 +38,9 @@ export function json(data, status = 200, headers = {}) {
 export function toBase64Url(bytes) {
   let binary = "";
   const array = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  for (let index = 0; index < array.length; index += 1) binary += String.fromCharCode(array[index]);
+  // Bound the argument count for larger inputs.
+  if (array.length <= 8192) binary = String.fromCharCode.apply(null, array);
+  else for (const byte of array) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
@@ -79,7 +82,7 @@ export async function readBody(request, maxBytes) {
   if (Number(request.headers.get("Content-Length")) > maxBytes) throw new HttpError(413, "Request body is too large");
   const bytes = await request.arrayBuffer();
   if (bytes.byteLength > maxBytes) throw new HttpError(413, "Request body is too large");
-  return new TextDecoder().decode(bytes);
+  return decoder.decode(bytes);
 }
 
 export async function readJson(request) {

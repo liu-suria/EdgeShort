@@ -2,7 +2,7 @@ import { getInstallation } from "../../../edge-functions/_installation.js";
 import { authenticate } from "../../_password.js";
 import { clientIp, errorResponse, json, readJson } from "../../../edge-functions/_lib.js";
 import { createSession, sessionCookie } from "../../../edge-functions/_session.js";
-import { getLinkStore } from "../../../edge-functions/_storage.js";
+import { getLinkStore } from "../../../edge-functions/_store.js";
 import { clearLoginFailures, loginGate, recordLoginFailure } from "../../_ratelimit.js";
 
 export async function onRequestPost(context) {

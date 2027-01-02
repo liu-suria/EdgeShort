@@ -97,3 +97,16 @@ test("strong root wins over contradictory permanent entries", async t => {
     }
   }
 });
+
+test("a different store with the same key id gets its own usage write", async () => {
+  const first = new MemoryStore(), second = new MemoryStore();
+  const { value, id } = await issueApiKey(first, "admin", "usage");
+  const key = "api-keys/" + id + ".json";
+  await second.setJSON(key, await first.get(key));
+  for (const store of [first, second]) {
+    setStoreFactory(() => store);
+    const request = new Request("https://example.org", { headers: { "X-API-Key": value } });
+    assert.ok((await requireApiKey({ request })).key);
+    assert.ok(await store.get("api-key-usage/" + id + ".json"));
+  }
+});

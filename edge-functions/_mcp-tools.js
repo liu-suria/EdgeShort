@@ -1,7 +1,7 @@
 import { MAX_LIMIT, MAX_OFFSET } from "./_link-page.js";
 import { MAX_EXPIRY_DAYS } from "./_link-model.js";
-import { groupCollection, groupItem } from "./_groups.js";
-import { linkCollection, linkItem } from "./_links.js";
+import { groupList, groupUpdate } from "./_groups.js";
+import { linkCollection, linkUpdate } from "./_links.js";
 import { isObject, json } from "./_lib.js";
 
 const group = { type: "string", description: "Group name. Only an administrator can use the root namespace (empty string)." };
@@ -50,7 +50,7 @@ export async function callTool(context, identity, name, args) {
   }
   switch (name) {
     case "list_groups":
-      return invoke(groupCollection(authorised, json).list, "GET");
+      return invoke(groupList(authorised, json), "GET");
     case "list_links":
       return invoke(linkCollection(authorised, json).list, "GET", {}, undefined, "?" + new URLSearchParams(args));
     case "create_link":
@@ -58,9 +58,9 @@ export async function callTool(context, identity, name, args) {
     case "update_link": {
       const { group, code, ...patch } = args;
       if (!["url", "title", "expiresAt"].some(key => key in patch)) return json({ error: "Supply url, title or expiresAt" }, 422);
-      return invoke(linkItem(authorised, json).update, "PATCH", group ? { group, code } : { code }, patch);
+      return invoke(linkUpdate(authorised, json), "PATCH", group ? { group, code } : { code }, patch);
     }
     case "set_group_default":
-      return invoke(groupItem(authorised, json).update, "PATCH", { name: args.group }, { defaultCode: args.defaultCode });
+      return invoke(groupUpdate(authorised, json), "PATCH", { name: args.group }, { defaultCode: args.defaultCode });
   }
 }

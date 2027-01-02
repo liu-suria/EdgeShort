@@ -1,7 +1,8 @@
+import { getLinkStore } from "../../_store.js";
 import { requireAuth } from "../../_accounts.js";
 import { issueApiKey, keyOwner, publicApiKey } from "../../_api-keys.js";
 import { errorResponse, json, readJson } from "../../_lib.js";
-import { getLinkStore, listApiKeys } from "../../_storage.js";
+import { listApiKeys } from "../../_key-store.js";
 
 export async function onRequestGet(context) {
   const auth = await requireAuth(context);

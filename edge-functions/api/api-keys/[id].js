@@ -1,7 +1,8 @@
+import { getLinkStore } from "../../_store.js";
 import { keyOwner } from "../../_api-keys.js";
 import { requireAuth } from "../../_accounts.js";
 import { errorResponse, json } from "../../_lib.js";
-import { getApiKey, getLinkStore, saveApiKey } from "../../_storage.js";
+import { getApiKey, saveApiKey } from "../../_key-store.js";
 
 export async function onRequestDelete(context) {
   const auth = await requireAuth(context);

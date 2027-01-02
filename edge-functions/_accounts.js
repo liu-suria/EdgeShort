@@ -2,7 +2,7 @@ import { isGroupName } from "./_link-model.js";
 import { getInstallation } from "./_installation.js";
 import { HttpError, isAccountName, json, logFailure } from "./_lib.js";
 import { sessionIdentity } from "./_session.js";
-import { getLinkStore, userKey } from "./_storage.js";
+import { getLinkStore, userKey } from "./_store.js";
 
 const admin = Object.freeze({ username: "admin", role: "admin" });
 export const isMemberName = value => isAccountName(value) && value !== "admin";

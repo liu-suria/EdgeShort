@@ -1,3 +1,3 @@
-import { deviceHandler } from "../../_pairing.js";
+import { deviceHandler, authorize } from "../../_pairing.js";
 
-export const onRequestPost = deviceHandler("authorize");
+export const onRequestPost = deviceHandler(authorize);

@@ -1,3 +1,3 @@
-import { deviceHandler } from "../../_pairing.js";
+import { deviceHandler, exchange } from "../../_pairing.js";
 
-export const onRequestPost = deviceHandler("exchange");
+export const onRequestPost = deviceHandler(exchange);

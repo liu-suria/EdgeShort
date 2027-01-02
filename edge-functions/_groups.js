@@ -1,4 +1,4 @@
-import { publishedGroup } from "./_publication.js";
+import { indexDomains, publishedGroup } from "./_publication.js";
 import { requireAdmin, requireGroupAccess } from "./_accounts.js";
 import { isCodeShape, isExpired, isGroupName, linkId, linkPath, MAX_EXPIRY_DAYS, normaliseExpiry } from "./_link-model.js";
 import { errorResponse, HttpError, makeRecordId, readJson } from "./_lib.js";
@@ -87,14 +87,19 @@ function groupGuard(authorise, respond) {
   };
 }
 
-// Separate collection and item entry points so Makers can omit unused operations.
+// MCP only needs list and update. Keep the other handlers out of its bundle.
+export function groupList(authorise, respond) {
+  return groupGuard(authorise, respond)(async (store, origin, _name, _body, user) => {
+    const [groups, rows] = await Promise.all([listGroups(store, user.role === "admin" ? undefined : user.groups), domainRegistry(store)]);
+    const domains = indexDomains(rows);
+    return respond({ groups: groups.map(row => publishedGroup(row, domains, origin, user.role === "admin")) });
+  });
+}
+
 export function groupCollection(authorise, respond) {
   const handle = groupGuard(authorise, respond);
   return {
-    list: handle(async (store, origin, _name, _body, user) => {
-      const [groups, domains] = await Promise.all([listGroups(store, user.role === "admin" ? undefined : user.groups), domainRegistry(store)]);
-      return respond({ groups: groups.map(row => publishedGroup(row, domains, origin, user.role === "admin")) });
-    }),
+    list: groupList(authorise, respond),
     create: handle(async (store, origin, _, body) => {
       const create = async () => respond({ group: await createGroup(store, body, origin) }, 201);
       // An ordinary create only publishes a new root via an atomic create-if-absent.
@@ -111,7 +116,11 @@ export function groupItem(authorise, respond) {
       const group = await requireGroup(store, name);
       return respond({ group: publishedGroup(group, await domainRegistry(store), origin, user.role === "admin") });
     }),
-    update: handle(async (store, origin, name, body, user) => withRouteLocks(store, [name], async () =>
-      respond({ group: publishedGroup(await updateGroup(store, name, body, origin), await domainRegistry(store), origin, user.role === "admin") }))),
+    update: groupUpdate(authorise, respond),
   };
+}
+
+export function groupUpdate(authorise, respond) {
+  return groupGuard(authorise, respond)(async (store, origin, name, body, user) => withRouteLocks(store, [name], async () =>
+    respond({ group: publishedGroup(await updateGroup(store, name, body, origin), await domainRegistry(store), origin, user.role === "admin") })));
 }

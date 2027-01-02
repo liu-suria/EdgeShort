@@ -41,7 +41,7 @@ test("runtime imports form a DAG, with password work confined to Cloud", async (
     assert.doesNotMatch(source, /\bimport\s*\(/, file);
     for (const [, specifier] of source.matchAll(/(?:\bfrom|^\s*import)\s*["']([^"']+)["']/gm)) {
       if (specifier === "@edgeone/pages-blob") {
-        assert.equal(file, "edge-functions/_storage.js");
+        assert.equal(file, "edge-functions/_store.js");
         continue;
       }
       assert.ok(specifier.startsWith("."), file + " imports " + specifier);

@@ -8,6 +8,6 @@ export function onRequestGet(context) {
   const group = url.searchParams.get("group"), code = url.searchParams.get("code");
   const path = routeLinkPath({ group, code });
   if (!isPlatformHost(url.hostname) || !path) return shortLinkErrorPage("invalid");
-  return redirectPath(context, path);
+  return redirectPath(context, path, undefined, url.origin);
 }
 export const onRequestHead = onRequestGet;

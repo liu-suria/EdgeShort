@@ -1,11 +1,23 @@
 import { brandOrigin, platformOrigin } from "./_domain-names.js";
 import { isExpired, splitLinkPath } from "./_link-model.js";
 
+export function indexDomains(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    if (row.status !== "active" && row.status !== "pending") continue;
+    if (!groups.has(row.group)) groups.set(row.group, { active: null, pending: null });
+    groups.get(row.group)[row.status] ??= row;
+  }
+  return groups;
+}
+
 function activeBinding(rows, name) {
+  if (rows instanceof Map) return rows.get(name)?.active ?? null;
   return rows.find(row => row.group === name && row.status === "active") ?? null;
 }
 
 export function groupDomain(rows, name) {
+  if (rows instanceof Map) return rows.get(name) ?? { active: null, pending: null };
   return {
     active: activeBinding(rows, name),
     pending: rows.find(row => row.group === name && row.status === "pending") ?? null,

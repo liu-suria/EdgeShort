@@ -3,7 +3,7 @@ import { writeIfNew } from "./_blob.js";
 import { liveIdentity, requireAuth } from "./_accounts.js";
 import { getInstallation } from "./_installation.js";
 import { isPlatformRequest } from "./_domain-names.js";
-import { getLinkStore } from "./_storage.js";
+import { getLinkStore } from "./_store.js";
 import { clientIp, hashSecret, hasJsonContentType, HttpError, json, logFailure, readJson, timingSafeEqual, toBase64Url } from "./_lib.js";
 
 const lifetime = 300_000;
@@ -47,7 +47,8 @@ async function lookup(store, code) {
   return request && Date.now() < request.expires ? { path, request } : null;
 }
 
-async function start(store, context, body) {
+export async function start(store, context) {
+  const body = await readJson(context.request);
   if (!(await getInstallation(store))) return reject("setup_required", 409);
   if (
     typeof body.clientName !== "string" ||
@@ -84,7 +85,10 @@ async function start(store, context, body) {
   );
 }
 
-async function inspectOrDecide(store, context, body, user) {
+export async function authorize(store, context) {
+  const { user, response } = await requireAuth(context);
+  if (response) return response;
+  const body = await readJson(context.request);
   const code = normalizeCode(body.user_code);
   const pair = await lookup(store, code);
   if (!pair) {
@@ -112,7 +116,8 @@ async function inspectOrDecide(store, context, body, user) {
   return json({ status: body.action === "approve" ? "approved" : "denied" });
 }
 
-async function exchange(store, body) {
+export async function exchange(store, context) {
+  const body = await readJson(context.request);
   const match =
     typeof body.device_code === "string" &&
     /^([^.]{8})\.([A-Za-z0-9_-]{43})$/.exec(body.device_code);
@@ -136,14 +141,7 @@ export function deviceHandler(operation) {
     if (!isPlatformRequest(request)) return reject("origin_denied", 403);
     if (!hasJsonContentType(request)) return reject("expected_json", 415);
     try {
-      const store = getLinkStore();
-      if (operation === "authorize") {
-        const auth = await requireAuth(context);
-        if (auth.response) return auth.response;
-        return await inspectOrDecide(store, context, await readJson(request), auth.user);
-      }
-      const body = await readJson(request);
-      return operation === "start" ? await start(store, context, body) : await exchange(store, body);
+      return await operation(getLinkStore(), context);
     } catch (error) {
       if (error instanceof HttpError) return reject("invalid_request", error.status);
       logFailure("device pairing failed", error);

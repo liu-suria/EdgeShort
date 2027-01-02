@@ -2,7 +2,7 @@ import { passwordRecord } from "../../_password.js";
 import { commitInstallation, getInstallation, prepareSetup } from "../../../edge-functions/_installation.js";
 import { createSession, sessionCookie } from "../../../edge-functions/_session.js";
 import { errorResponse, HttpError, isAccountName, json, readJson, timingSafeEqual } from "../../../edge-functions/_lib.js";
-import { getLinkStore, userKey } from "../../../edge-functions/_storage.js";
+import { getLinkStore, userKey } from "../../../edge-functions/_store.js";
 
 export async function initialize(store, context, { username, password, setupCode }) {
   if (await getInstallation(store)) throw new HttpError(409, "管理员已创建，请登录");

@@ -3,7 +3,7 @@ import { isMemberName, publicAccount, readAccount, requireAdmin, requireAuth } f
 import { getInstallation } from "../edge-functions/_installation.js";
 import { isGroupName } from "../edge-functions/_link-model.js";
 import { errorResponse, HttpError, json } from "../edge-functions/_lib.js";
-import { getLinkStore, getRecord, mapLimit, READ_CONCURRENCY, userKey, userPrefix } from "../edge-functions/_storage.js";
+import { getLinkStore, getRecord, mapLimit, READ_CONCURRENCY, userKey, userPrefix } from "../edge-functions/_store.js";
 import { passwordRecord } from "./_password.js";
 
 export function adminOnly(run) {

@@ -120,3 +120,52 @@ test("legacy authentication ignores usage while management keeps it and revocati
   await store.setJSON("api-keys/old.json", { ...record, revokedAt: "2026-10-02" });
   assert.equal(await findKey(store, token), null);
 });
+
+test("strong key listings and legacy scans share versions but never stale grants or caller mutations", async () => {
+  const store = new VersionedStore();
+  const token = "legacy-fixture-token-0123";
+  const key = "api-keys/old.json";
+  const record = { id: "old", owner: "admin", hash: await hashSecret(token) };
+  await store.setJSON(key, record);
+  const [first] = await listApiKeys(store, "admin", { includeUsage: false });
+  first.owner = "changed";
+  store.reads = 0;
+  const warm = await findKey(store, token);
+  assert.equal(warm.owner, "admin");
+  warm.revokedAt = "changed";
+  assert.deepEqual(await listApiKeys(store, "admin", { includeUsage: false }), [record]);
+  assert.equal(store.reads, 0);
+  await store.setJSON(key, { ...record, owner: "member", extra: { groups: ["a"] } });
+  assert.deepEqual(await listApiKeys(store, "admin"), []);
+  (await findKey(store, token)).extra.groups.push("b");
+  assert.deepEqual((await findKey(store, token)).extra.groups, ["a"]);
+  await store.setJSON(key, { ...record, revokedAt: "2026-01-01" });
+  assert.equal(await findKey(store, token), null);
+  await store.delete(key);
+  assert.deepEqual(await listApiKeys(store), []);
+});
+
+test("the body budget evicts the least recently read version", async () => {
+  const { listedJSON } = await import("../edge-functions/_listed-json.js");
+  const store = new VersionedStore();
+  for (const key of ["a", "b", "c"]) await store.setJSON(key, { text: key.repeat(1024 * 1024) });
+  const { blobs } = await store.list({ consistency: "strong" });
+  for (const i of [0, 1, 0, 2, 0]) await listedJSON(store, blobs[i]);
+  assert.equal(store.reads, 3);
+  await listedJSON(store, blobs[1]);
+  assert.equal(store.reads, 4);
+});
+
+test("legacy keys with identical hashes still select the newest live record, usage cannot mask fallback", async () => {
+  const store = new VersionedStore();
+  const token = "legacy-conflicting-fixture";
+  const hash = await hashSecret(token);
+  for (const [id, createdAt] of [["a", "2025"], ["b", "2026"]]) {
+    await store.setJSON("api-keys/" + id + ".json", { id, hash, createdAt, lastUsedAt: "2024" });
+  }
+  await store.setJSON("api-key-usage/b.json", "invalid");
+  assert.equal((await findKey(store, token)).id, "b");
+  assert.equal((await listApiKeys(store, "admin", { id: "b" }))[0].lastUsedAt, "2024");
+  await store.delete("api-keys/b.json");
+  assert.equal((await findKey(store, token)).id, "a");
+});

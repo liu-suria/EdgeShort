@@ -1,5 +1,5 @@
 import { hashSecret, timingSafeEqual, toBase64Url } from "./_lib.js";
-import { getApiKey, listApiKeys, saveNewApiKey } from "./_storage.js";
+import { getApiKey, newestFirst, readApiKeys, saveNewApiKey } from "./_key-store.js";
 
 // New keys look like `esk_<16 hex id>.<secret>`; the id lets authentication
 // load exactly one record instead of scanning every key.
@@ -42,14 +42,21 @@ export async function issueApiKey(store, owner, name, { deviceId } = {}) {
   return { ...publicApiKey(record), value };
 }
 
+function matches(key, hash) {
+  return key && !key.revokedAt && timingSafeEqual(key.hash, hash);
+}
+
 export async function findKey(store, token) {
-  const tokenHash = await hashSecret(token);
-  const match = (candidate) => candidate && !candidate.revokedAt && typeof candidate.hash === "string" && timingSafeEqual(candidate.hash, tokenHash);
-  const id = token.match(API_KEY_FORMAT)?.[1];
+  const hash = await hashSecret(token);
+  const id = API_KEY_FORMAT.exec(token)?.[1];
   if (id) {
     const key = await getApiKey(store, id);
-    return match(key) ? key : null;
+    return matches(key, hash) ? key : null;
   }
-  // Keys issued before ids were embedded in the token: fall back to a scan.
-  return (await listApiKeys(store, undefined, { includeUsage: false })).find(match) || null;
+  // Preserve newest-first selection for duplicate legacy hashes without sorting every key.
+  let found = null;
+  for (const key of await readApiKeys(store)) {
+    if (matches(key, hash) && (!found || newestFirst(key, found) < 0)) found = key;
+  }
+  return found;
 }

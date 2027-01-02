@@ -163,16 +163,7 @@ export function linkItem(authorise, respond) {
   const guarded = linkGuard(authorise, respond);
   return {
     get: guarded("Unable to load link", async (context, store, ctx) => respond(await getLink(store, routeLinkPath(context.params), ctx.origin))),
-    update: guarded("Unable to update link", async (context, store, ctx) => {
-      const path = routeLinkPath(context.params);
-      if (!path) throw new HttpError(404, "Link not found");
-      const body = await readJson(context.request);
-      const current = splitLinkPath(path);
-      const newGroup = body.group === undefined ? current.group : body.group;
-      requireGroupAccess(ctx.user, newGroup);
-      return withRouteLocks(store, [current.group || current.code, newGroup || normaliseCode(body.code) || current.code], async () =>
-        respond(await updateLink(store, path, body, ctx)));
-    }),
+    update: linkUpdate(authorise, respond),
     remove: guarded("Unable to delete link", async (context, store, ctx) => {
       const path = routeLinkPath(context.params);
       if (!path) throw new HttpError(404, "Link not found");
@@ -180,4 +171,17 @@ export function linkItem(authorise, respond) {
       return respond(null, 204);
     }),
   };
+}
+
+export function linkUpdate(authorise, respond) {
+  return linkGuard(authorise, respond)("Unable to update link", async (context, store, ctx) => {
+    const path = routeLinkPath(context.params);
+    if (!path) throw new HttpError(404, "Link not found");
+    const body = await readJson(context.request);
+    const current = splitLinkPath(path);
+    const newGroup = body.group === undefined ? current.group : body.group;
+    requireGroupAccess(ctx.user, newGroup);
+    return withRouteLocks(store, [current.group || current.code, newGroup || normaliseCode(body.code) || current.code], async () =>
+      respond(await updateLink(store, path, body, ctx)));
+  });
 }

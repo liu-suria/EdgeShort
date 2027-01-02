@@ -1,7 +1,9 @@
+import { LruMap } from "./_lru.js";
 import { liveIdentity } from "./_accounts.js";
 import { findKey } from "./_api-keys.js";
 import { json, logFailure } from "./_lib.js";
-import { getLinkStore, usageKey } from "./_storage.js";
+import { getLinkStore } from "./_store.js";
+import { usageKey } from "./_key-store.js";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -10,7 +12,7 @@ const CORS_HEADERS = {
   "Access-Control-Max-Age": "86400",
 };
 const USAGE_WRITE_GAP_MS = 10 * 60_000;
-const lastUsageWrite = new Map();
+const usageByStore = new WeakMap();
 
 export function apiJson(data, status = 200, headers = {}) {
   return json(data, status, { ...CORS_HEADERS, ...headers });
@@ -28,28 +30,33 @@ function apiToken(request) {
 
 // lastUsedAt goes to its own blob and is throttled, so authenticating never
 // rewrites (and can never clobber) the key record itself.
-function touchUsage(store, id, waitUntil) {
+function touchUsage(store, id, context) {
+  let lastUsageWrite = usageByStore.get(store);
+  if (!lastUsageWrite) {
+    lastUsageWrite = new LruMap(200);
+    usageByStore.set(store, lastUsageWrite);
+  }
   const now = Date.now();
   if (now - (lastUsageWrite.get(id) || 0) < USAGE_WRITE_GAP_MS) return;
-  lastUsageWrite.delete(id);
-  if (lastUsageWrite.size >= 200) lastUsageWrite.delete(lastUsageWrite.keys().next().value);
   lastUsageWrite.set(id, now);
   const task = store.setJSON(usageKey(id), { at: new Date(now).toISOString() }).catch(() => {});
-  if (typeof waitUntil === "function") waitUntil(task);
+  context.waitUntil?.(task);
+}
+
+function invalidKey() {
+  return { response: apiJson({ error: "A valid API key is required" }, 401, { "WWW-Authenticate": "Bearer" }) };
 }
 
 export async function requireApiKey(context) {
   const token = apiToken(context.request);
-  if (typeof token !== "string" || token.length < 20 || token.length > 200) {
-    return { response: apiJson({ error: "A valid API key is required" }, 401, { "WWW-Authenticate": "Bearer" }) };
-  }
+  if (typeof token !== "string" || token.length < 20 || token.length > 200) return invalidKey();
   try {
     const store = getLinkStore();
     const key = await findKey(store, token);
-    if (!key) return { response: apiJson({ error: "A valid API key is required" }, 401, { "WWW-Authenticate": "Bearer" }) };
+    if (!key) return invalidKey();
     const user = await liveIdentity(store, key.owner === undefined ? "admin" : key.owner);
     if (!user) return { response: apiJson({ error: "Account unavailable" }, 401) };
-    touchUsage(store, key.id, context.waitUntil?.bind(context));
+    touchUsage(store, key.id, context);
     return { store, key, user };
   } catch (error) {
     logFailure("api auth failed", error);

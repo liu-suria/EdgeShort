@@ -31,9 +31,8 @@ export function splitLinkPath(path) {
 
 export function isLinkPath(path) {
   if (typeof path !== "string") return false;
-  const parts = path.split("/");
-  if (parts.length > 2) return false;
-  return routeLinkPath({ code: parts.at(-1), group: parts.length === 2 ? parts[0] : undefined }) !== null;
+  const slash = path.indexOf("/");
+  return slash < 0 ? isCodeShape(path) : isGroupName(path.slice(0, slash)) && isCodeShape(path.slice(slash + 1));
 }
 
 // Validate each router parameter separately, including percent-decoded slashes.
@@ -82,9 +81,16 @@ export function normaliseExpiry(input) {
 
 export function makeCode() {
   const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-  const bytes = crypto.getRandomValues(new Uint8Array(7));
+  const limit = 256 - 256 % alphabet.length;
+  const bytes = new Uint8Array(10);
   let code = "";
-  for (const byte of bytes) code += alphabet[byte % alphabet.length];
+  while (code.length < 7) {
+    crypto.getRandomValues(bytes);
+    for (const byte of bytes) {
+      if (byte < limit) code += alphabet[byte % alphabet.length];
+      if (code.length === 7) break;
+    }
+  }
   return code;
 }
 

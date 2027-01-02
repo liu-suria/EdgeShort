@@ -2,7 +2,18 @@ import { matchesSearch, searchTerm } from "../link-query.js";
 import { HttpError, hashSecret } from "./_lib.js";
 import { isExpired } from "./_link-model.js";
 import { domainRegistry, withVisitCounts, listGroups, readMappingPage } from "./_storage.js";
-import { publishedGroup, publishedLink } from "./_publication.js";
+import { indexDomains, publishedGroup, publishedLink } from "./_publication.js";
+import { LruMap } from "./_lru.js";
+
+const scopeHashes = new LruMap(32);
+async function queryHash(scopes, needle, status) {
+  const key = JSON.stringify([scopes, needle, status]);
+  const hit = scopeHashes.get(key);
+  if (hit) return hit;
+  const hash = await hashSecret(key);
+  if (key.length <= 4096) scopeHashes.set(key, hash);
+  return hash;
+}
 
 export const DEFAULT_LIMIT = 100;
 export const MAX_LIMIT = 500;
@@ -39,8 +50,9 @@ export async function listLinks(store, params, origin = "", { includeGroups = fa
   const status = params.get("status");
   if (status && !["active", "expired"].includes(status)) throw new HttpError(422, "Invalid status");
   const scopes = group !== null ? [group] : allowedGroups ? [...allowedGroups].sort() : [null];
-  const scope = await hashSecret(JSON.stringify([scopes, needle, status]));
-  let { i, marker } = resume(params.get("cursor"), scope, scopes.length);
+  const cursor = params.get("cursor");
+  const scope = cursor ? await queryHash(scopes, needle, status) : null;
+  let { i, marker } = resume(cursor, scope, scopes.length);
   let examined = 0, matched = 0;
   const records = [];
   const budget = Math.max(200, limit * 2);
@@ -68,16 +80,18 @@ export async function listLinks(store, params, origin = "", { includeGroups = fa
   // group directory is still loading, and overlap the registry read as well.
   const mappings = readMappings();
   const directory = includeGroups ? listGroups(store, allowedGroups) : [];
-  const [hydrated, groupRows, domains] = await Promise.all([
+  const [hydrated, groupRows, rows] = await Promise.all([
     mappings.then(() => withVisitCounts(store, records)),
     directory,
     Promise.all([mappings, directory]).then(([, rows]) =>
       rows.length || records.some(record => record.code.includes("/")) ? domainRegistry(store) : []),
   ]);
+  const domains = indexDomains(rows);
   const links = hydrated.map(record => publishedLink(record, domains, origin));
   const groups = includeGroups ? groupRows.map(row =>
     publishedGroup(row, domains, origin, allowedGroups === undefined)) : undefined;
   const more = i < scopes.length;
-  return { links, groups, limit, offset, total: exact || (!more && !params.get("cursor")) ? matched : null,
-    nextCursor: more ? btoa(JSON.stringify([scope, i, marker])) : null, hasMore: exact ? offset + links.length < matched : more };
+  const nextCursor = more ? btoa(JSON.stringify([scope ?? await queryHash(scopes, needle, status), i, marker])) : null;
+  return { links, groups, limit, offset, total: exact || (!more && !cursor) ? matched : null,
+    nextCursor, hasMore: exact ? offset + links.length < matched : more };
 }

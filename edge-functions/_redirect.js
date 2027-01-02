@@ -1,12 +1,13 @@
+import { LruMap } from "./_lru.js";
 import { isGroupName, linkId, linkPath } from "./_link-model.js";
-import { getRecord } from "./_storage.js";
+import { getRecord } from "./_store.js";
 
 // Hot-path state lives in module scope, so it is shared by every request that
 // lands on the same warm edge instance.
-const ROOT_KIND_TTL_MS = 60_000;
-const rootKinds = new Map();
-const CACHE_TTL_MS = 30_000;
 const CACHE_MAX = 500;
+const ROOT_KIND_TTL_MS = 60_000;
+const rootKinds = new LruMap(CACHE_MAX);
+const CACHE_TTL_MS = 30_000;
 const EDGE_CACHE_NAME = "edgeshort-permanent-v2";
 const ROUTE_CACHE_NAME = "edgeshort-root-routing-v2";
 const EDGE_TTL_SECONDS = 24 * 60 * 60;
@@ -14,16 +15,23 @@ const EDGE_TTL_SECONDS = 24 * 60 * 60;
 // Use the same GET key for every query string and every caller on this origin.
 const edgeKey = (origin, code) => new Request(new URL("/" + code, origin).href);
 
-async function openEdgeCache(name = EDGE_CACHE_NAME) {
-  try {
-    return await globalThis.caches?.open(name);
-  } catch {
-    return null;
+let provider, handles;
+function openEdgeCache(name = EDGE_CACHE_NAME) {
+  const caches = globalThis.caches;
+  if (provider !== caches) {
+    provider = caches;
+    handles = {};
   }
+  if (!caches) return null;
+  // Capture this provider's handles so a late failure cannot evict a newer open.
+  const current = handles;
+  return current[name] ??= Promise.resolve().then(() => caches.open(name)).catch(() => {
+    delete current[name];
+    return null;
+  });
 }
 
-
-const cache = new Map();
+const cache = new LruMap(CACHE_MAX);
 let epoch = 0;
 
 // Also bumps `epoch`, so a read that started before the edit cannot re-cache
@@ -32,7 +40,7 @@ export async function invalidate(code, origin) {
   epoch += 1;
   cache.delete(code);
   rootKinds.delete(code);
-  if (origin) {
+  if (origin && globalThis.caches) {
     const edge = await openEdgeCache();
     try {
       const key = edgeKey(origin, code);
@@ -45,9 +53,18 @@ export async function invalidate(code, origin) {
 }
 
 export function resetRedirectState() {
+  provider = handles = undefined;
   cache.clear();
   rootKinds.clear();
   epoch++;
+}
+
+// If invalidation overtakes a pending put, drop the stale entry after it lands.
+async function cacheResponse(edge, key, value, seconds, generation) {
+  try {
+    await edge.put(key, new Response(JSON.stringify(value), { headers: { "Cache-Control": `public, max-age=${seconds}` } }));
+    if (generation !== epoch) await edge.delete(key);
+  } catch { /* A cache failure must not break a resolved redirect. */ }
 }
 
 // Recheck ownership within a minute even when an old root redirect has a 24h cache.
@@ -79,32 +96,27 @@ export async function lookupRoot(store, code, origin, waitUntil) {
       ? { id: member.id, code: member.code, url: member.url, expiresAt: member.expiresAt } : null;
     entry = { until, group, link, expiresAt: group ? record.expiresAt : null };
     if (record && edge && generation === epoch) {
-      const write = async () => {
-        try {
-          await edge.put(key, new Response(JSON.stringify(entry), { headers: { "Cache-Control": "public, max-age=60" } }));
-          if (generation !== epoch) await edge.delete(key);
-        } catch { /* Serve the strongly read mapping. */ }
-      };
-      if (waitUntil) waitUntil(write());
-      else await write();
+      const write = cacheResponse(edge, key, entry, ROOT_KIND_TTL_MS / 1000, generation);
+      if (waitUntil) waitUntil(write);
+      else await write;
     }
   }
   if (generation === epoch && record !== null) {
-    if (rootKinds.size >= CACHE_MAX) rootKinds.clear();
     rootKinds.set(code, entry);
   }
   return { ...entry, record, generation };
 }
 
+function agrees(root, link) {
+  if (root?.record === undefined || root.generation !== epoch) return true;
+  const current = root.record;
+  return current?.url === link.url && linkId(current) === linkId(link) &&
+    (current.expiresAt ?? null) === (link.expiresAt ?? null);
+}
+
 export async function lookupLink(store, code, origin, waitUntil, root) {
-  const agrees = link => {
-    if (root?.record === undefined || root.generation !== epoch) return true;
-    const current = root.record;
-    return current?.url === link.url && linkId(current) === linkId(link) &&
-      (current.expiresAt ?? null) === (link.expiresAt ?? null);
-  };
   const hit = cache.get(code);
-  if (hit && !agrees(hit.link)) cache.delete(code);
+  if (hit && !agrees(root, hit.link)) cache.delete(code);
   else if (hit && Date.now() - hit.at < CACHE_TTL_MS) return { link: hit.link, source: "instance" };
 
   const startedAt = epoch;
@@ -116,7 +128,7 @@ export async function lookupLink(store, code, origin, waitUntil, root) {
       if (cached?.status === 200 && startedAt === epoch) {
         const link = await cached.json();
         if (link?.url && link.code === code && startedAt === epoch) {
-          if (agrees(link)) return { link, source: "edge" };
+          if (agrees(root, link)) return { link, source: "edge" };
           // Only permanent replacements overwrite this key. Evict the old
           // target before another isolate can reuse it with a warm route.
           if (!root.record?.url || root.record.expiresAt) await edge.delete(key);
@@ -133,21 +145,11 @@ export async function lookupLink(store, code, origin, waitUntil, root) {
     ? root.record
     : await getRecord(store, code, edge || hasSnapshot ? "strong" : "eventual");
   if (link?.url && startedAt === epoch) {
-    if (cache.size >= CACHE_MAX) cache.clear();
     cache.set(code, { link, at: Date.now() });
     if (edge && !link.expiresAt) {
-      const write = async () => {
-        try {
-          await edge.put(key, new Response(JSON.stringify({ id: link.id, code, url: link.url }), {
-            headers: { "Cache-Control": `public, max-age=${EDGE_TTL_SECONDS}` },
-          }));
-          if (startedAt !== epoch) await edge.delete(key);
-        } catch {
-          // The Blob lookup already succeeded. A cache failure must not break the redirect.
-        }
-      };
-      if (waitUntil) waitUntil(write());
-      else await write();
+      const write = cacheResponse(edge, key, { id: link.id, code, url: link.url }, EDGE_TTL_SECONDS, startedAt);
+      if (waitUntil) waitUntil(write);
+      else await write;
     }
   }
   return { link, source: "miss" };

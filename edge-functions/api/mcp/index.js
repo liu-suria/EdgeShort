@@ -10,7 +10,7 @@ function checkOrigin(request) {
 }
 
 export function onRequestGet({ request }) {
-  return checkOrigin(request) ?? new Response(null, { status: 405, headers: { Allow: "POST" } });
+  return checkOrigin(request) ?? new Response(null, { status: 405, headers: { Allow: "POST", "Cache-Control": "no-store" } });
 }
 export const onRequestDelete = onRequestGet;
 

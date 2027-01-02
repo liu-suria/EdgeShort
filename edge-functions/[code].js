@@ -1,22 +1,22 @@
 import { logFailure } from "./_lib.js";
 import { isBrandRoute, isPlatformRoute } from "./_destinations.js";
 import { recordVisit } from "./_visit-shards.js";
-import { getLinkStore } from "./_storage.js";
+import { getLinkStore } from "./_store.js";
 import { isExpired, isGroupName, routeLinkPath } from "./_link-model.js";
 import { lookupLink, lookupRoot } from "./_redirect.js";
 import { shortLinkErrorPage } from "./_error-page.js";
 
-export async function onRequestGet(context) {
+export function onRequestGet(context) {
   return redirectPath(context, routeLinkPath(context.params));
 }
 
-export async function redirectPath(context, code, brandHost) {
+export async function redirectPath(context, code, brandHost, origin) {
   try {
     // Malformed paths (scanners, favicon.ico, ...) never reach storage.
     if (!code) return shortLinkErrorPage("invalid", code);
     const store = getLinkStore();
     const waitUntil = context.waitUntil?.bind(context);
-    const origin = new URL(context.request.url).origin;
+    origin ??= new URL(context.request.url).origin;
     const root = isGroupName(code) ? await lookupRoot(store, code, origin, waitUntil) : null;
     if (isExpired(root)) return shortLinkErrorPage("expired", code);
     const { link, source } = root?.group ? { link: root.link, source: "group" }

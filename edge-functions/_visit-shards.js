@@ -1,3 +1,4 @@
+import { LruMap } from "./_lru.js";
 import { linkId } from "./_link-model.js";
 
 // Each warm writer owns one durable shard per link. Writers never overwrite each
@@ -11,12 +12,11 @@ export function recordVisit(store, link) {
   const id = linkId(link);
   let links = writers.get(store);
   if (!links) {
-    links = new Map();
+    links = new LruMap(MAX_LOCAL_LINKS);
     writers.set(store, links);
   }
   let writer = links.get(id);
   if (!writer) {
-    if (links.size >= MAX_LOCAL_LINKS) links.delete(links.keys().next().value);
     writer = { count: 0, tail: Promise.resolve() };
     links.set(id, writer);
   }
@@ -28,7 +28,7 @@ export function recordVisit(store, link) {
       writer.batch = null;
       writer.key ??= shardPrefix(id) + crypto.randomUUID() + ".json";
       const count = writer.count + batch.delta;
-      const snapshot = { count, at: batch.at };
+      const snapshot = { count, at: new Date(batch.at).toISOString() };
       try {
         await store.setJSON(writer.key, snapshot);
       } catch {
@@ -46,6 +46,6 @@ export function recordVisit(store, link) {
     });
   }
   writer.batch.delta++;
-  writer.batch.at = new Date().toISOString();
+  writer.batch.at = Date.now();
   return writer.batch.commit;
 }

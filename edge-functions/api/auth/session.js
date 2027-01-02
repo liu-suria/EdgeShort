@@ -2,7 +2,7 @@ import { DASHBOARD_PAGE_SIZE } from "../../../link-query.js";
 import { listLinks } from "../../_link-page.js";
 import { requireAuth } from "../../_accounts.js";
 import { getInstallation, prepareSetup } from "../../_installation.js";
-import { getLinkStore } from "../../_storage.js";
+import { getLinkStore } from "../../_store.js";
 import { json, logFailure } from "../../_lib.js";
 
 export async function onRequestGet(context) {

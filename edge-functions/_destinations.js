@@ -11,8 +11,9 @@ function routePath(url) {
 }
 
 export function isBrandRoute(target, domain) {
+  if (hostname(target) !== domain) return false;
   const path = routePath(target);
-  return hostname(target) === domain && (path === "" || isCodeShape(path));
+  return path === "" || isCodeShape(path);
 }
 
 // Internal short links are not destinations. This also covers group defaults
